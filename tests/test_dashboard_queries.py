@@ -25,3 +25,12 @@ def test_dashboard_queries_return_expected_shapes(db_conn):
 
     runs = queries.recent_runs(db_conn)
     assert runs.iloc[0]["status"] == "success"
+
+
+def test_worst_stations_by_day_matches_single_day_query(db_conn):
+    migrate(db_conn)
+    dt.run(db_conn, [date(2026, 12, 20)], fetch=lambda d: SAMPLE, today=date(2026, 12, 21))
+    combined = queries.worst_stations_by_day(db_conn, min_arrivals=1)
+    one = queries.worst_stations(db_conn, date(2026, 12, 20), "Long-distance", min_arrivals=1)
+    from_combined = combined[(combined["category"] == "Long-distance")]["station"].tolist()
+    assert from_combined == one["station"].tolist()
