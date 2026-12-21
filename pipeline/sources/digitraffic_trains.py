@@ -7,9 +7,11 @@ returns every train for that departure date with its timetable rows.
 Usage:
     python -m pipeline.sources.digitraffic_trains                 # yesterday and today
     python -m pipeline.sources.digitraffic_trains --date 2026-12-20
+    python -m pipeline.sources.digitraffic_trains --days-back 7   # backfill a week
 """
 
 import argparse
+import os
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -24,6 +26,8 @@ API_URL = "https://rata.digitraffic.fi/api/v1/trains/{day}"
 HEADERS = {"Digitraffic-User": "data-pipelining-portfolio", "Accept-Encoding": "gzip"}
 PASSENGER_CATEGORIES = {"Long-distance", "Commuter"}
 FINLAND = ZoneInfo("Europe/Helsinki")
+# Raw stops older than this are deleted; daily aggregates are kept forever.
+DEFAULT_RETENTION_DAYS = 30
 
 
 def fetch_trains(day: date, timeout: float = 60) -> list[dict]:
@@ -97,30 +101,75 @@ def upsert_rows(conn, rows: list[dict]) -> int:
     return len(rows)
 
 
-def run(conn, days: list[date], fetch=fetch_trains) -> int:
-    """Fetch, clean and load the given days. `fetch` is swappable for tests."""
+REFRESH_DAILY_SQL = """
+INSERT INTO station_punctuality_daily
+    (departure_date, station, train_category, arrivals, avg_delay_minutes, on_time_pct)
+SELECT departure_date, station, train_category, arrivals, avg_delay_minutes, on_time_pct
+FROM daily_station_punctuality
+WHERE departure_date = ANY(%s)
+ON CONFLICT (departure_date, station, train_category) DO UPDATE SET
+    arrivals          = EXCLUDED.arrivals,
+    avg_delay_minutes = EXCLUDED.avg_delay_minutes,
+    on_time_pct       = EXCLUDED.on_time_pct,
+    updated_at        = now()
+"""
+
+
+def refresh_daily(conn, days: list[date]) -> None:
+    """Recompute the stored daily aggregates for the days just loaded."""
+    with conn.transaction():
+        conn.execute(REFRESH_DAILY_SQL, (days,))
+
+
+def prune_old_stops(conn, retention_days: int, today: date) -> int:
+    """Delete raw stops older than the retention window. Returns rows deleted."""
+    cutoff = today - timedelta(days=retention_days)
+    with conn.transaction():
+        cur = conn.execute("DELETE FROM train_stops WHERE departure_date < %s", (cutoff,))
+    return cur.rowcount
+
+
+def run(conn, days: list[date], fetch=fetch_trains,
+        retention_days: int = DEFAULT_RETENTION_DAYS, today: date | None = None) -> int:
+    """Fetch, clean and load the given days, refresh aggregates, prune old raw rows.
+
+    `fetch` and `today` are swappable for tests.
+    """
     with track_run(conn, SOURCE) as run_info:
         total = 0
         for day in days:
             total += upsert_rows(conn, clean_trains(fetch(day)))
+        refresh_daily(conn, days)
+        prune_old_stops(conn, retention_days, today or finnish_today())
         run_info["rows_upserted"] = total
     return total
 
 
-def default_days(now: datetime | None = None) -> list[date]:
-    """Yesterday (to finalise late data) and today (near real time), in Finnish time."""
-    today = (now or datetime.now(FINLAND)).astimezone(FINLAND).date()
-    return [today - timedelta(days=1), today]
+def finnish_today(now: datetime | None = None) -> date:
+    return (now or datetime.now(FINLAND)).astimezone(FINLAND).date()
+
+
+def default_days(now: datetime | None = None, days_back: int = 1) -> list[date]:
+    """Today plus `days_back` earlier days, in Finnish time.
+
+    The default (yesterday and today) finalises late data from yesterday and
+    keeps today near real time.
+    """
+    today = finnish_today(now)
+    return [today - timedelta(days=n) for n in range(days_back, -1, -1)]
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--date", type=date.fromisoformat, action="append",
                         help="Departure date to load (YYYY-MM-DD). Repeatable. Default: yesterday and today.")
+    parser.add_argument("--days-back", type=int, default=1,
+                        help="Without --date: load today and this many earlier days (default 1).")
     args = parser.parse_args()
-    days = args.date or default_days()
+    days = args.date or default_days(days_back=args.days_back)
+    retention = int(os.environ.get("TRAIN_STOPS_RETENTION_DAYS", DEFAULT_RETENTION_DAYS))
     with connect() as conn:
-        n = run(conn, days)
+        n = run(conn, days, retention_days=retention)
     print(f"{SOURCE}: upserted {n} stop rows for {', '.join(d.isoformat() for d in days)}")
 
 

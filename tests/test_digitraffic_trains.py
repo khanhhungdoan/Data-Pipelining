@@ -50,8 +50,8 @@ def test_default_days_uses_finnish_date():
 def test_run_loads_idempotently_and_logs_run(db_conn):
     migrate(db_conn)
     day = date(2026, 12, 20)
-    dt.run(db_conn, [day], fetch=lambda d: SAMPLE)
-    dt.run(db_conn, [day], fetch=lambda d: SAMPLE)  # rerun must not duplicate
+    dt.run(db_conn, [day], fetch=lambda d: SAMPLE, today=date(2026, 12, 21))
+    dt.run(db_conn, [day], fetch=lambda d: SAMPLE, today=date(2026, 12, 21))  # rerun must not duplicate
     assert db_conn.execute("SELECT count(*) FROM train_stops").fetchone()[0] == 8
     runs = db_conn.execute("SELECT status, rows_upserted FROM ingest_runs ORDER BY id").fetchall()
     assert runs == [("success", 8), ("success", 8)]
@@ -71,7 +71,7 @@ def test_failed_fetch_is_logged(db_conn):
 
 def test_punctuality_view(db_conn):
     migrate(db_conn)
-    dt.run(db_conn, [date(2026, 12, 20)], fetch=lambda d: SAMPLE)
+    dt.run(db_conn, [date(2026, 12, 20)], fetch=lambda d: SAMPLE, today=date(2026, 12, 21))
     rows = db_conn.execute(
         "SELECT station, train_category, arrivals, on_time_pct FROM daily_station_punctuality "
         "WHERE station IN ('PSL', 'SPL') ORDER BY station, train_category"
@@ -82,3 +82,29 @@ def test_punctuality_view(db_conn):
         ("PSL", "Long-distance", 1, 100.0),
         ("SPL", "Long-distance", 1, 0.0),
     ]
+
+
+def test_default_days_back_for_backfill():
+    now = datetime(2026, 12, 21, 12, tzinfo=timezone.utc)
+    assert dt.default_days(now, days_back=3) == [
+        date(2026, 12, 18), date(2026, 12, 19), date(2026, 12, 20), date(2026, 12, 21)
+    ]
+
+
+def test_run_stores_daily_aggregates(db_conn):
+    migrate(db_conn)
+    dt.run(db_conn, [date(2026, 12, 20)], fetch=lambda d: SAMPLE, today=date(2026, 12, 21))
+    stored = db_conn.execute(
+        "SELECT station, train_category, arrivals FROM station_punctuality_daily "
+        "WHERE station = 'SPL'"
+    ).fetchall()
+    assert stored == [("SPL", "Long-distance", 1)]
+
+
+def test_old_raw_stops_are_pruned_but_aggregates_kept(db_conn):
+    migrate(db_conn)
+    # Load 20 Dec, then pretend it's 40 days later with a 30-day retention window.
+    dt.run(db_conn, [date(2026, 12, 20)], fetch=lambda d: SAMPLE, today=date(2026, 12, 21))
+    dt.run(db_conn, [], fetch=lambda d: [], retention_days=30, today=date(2027, 1, 29))
+    assert db_conn.execute("SELECT count(*) FROM train_stops").fetchone()[0] == 0
+    assert db_conn.execute("SELECT count(*) FROM station_punctuality_daily").fetchone()[0] > 0

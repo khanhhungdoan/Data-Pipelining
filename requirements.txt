@@ -1,3 +1,6 @@
 psycopg[binary]==3.3.10
 python-dotenv==1.2.4
 requests==2.34.2
+pandas==3.1.2
+altair==6.4.0
+streamlit==1.68.0
