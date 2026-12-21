@@ -18,5 +18,27 @@ services:
       timeout: 3s
       retries: 10
 
+  # Dashboard at http://localhost:8501, reading from the local database above.
+  dashboard:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-pipeline}:${POSTGRES_PASSWORD:-pipeline}@db:5432/${POSTGRES_DB:-pipeline}
+    ports:
+      - "8501:8501"
+
+  # One-off loader: docker compose run --rm ingest
+  ingest:
+    build: .
+    profiles: ["tools"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-pipeline}:${POSTGRES_PASSWORD:-pipeline}@db:5432/${POSTGRES_DB:-pipeline}
+    command: sh -c "python -m pipeline.db && python -m pipeline.sources.digitraffic_trains --days-back 7"
+
 volumes:
   pgdata:

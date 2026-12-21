@@ -1,0 +1,49 @@
+name: ingest
+
+# Loads yesterday's and today's train data into the hosted database every hour.
+# Needs the DATABASE_URL repository secret (Settings > Secrets and variables > Actions).
+on:
+  schedule:
+    - cron: "17 * * * *"   # every hour at :17 (UTC); off the hour to avoid GitHub's busiest minute
+  workflow_dispatch:
+    inputs:
+      days_back:
+        description: "Load today plus this many earlier days (use e.g. 14 to backfill)"
+        default: "1"
+
+# Never run two loads at the same time.
+concurrency:
+  group: ingest
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - name: Check the database secret is set
+        id: check
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::warning::DATABASE_URL secret is not set, so nothing was loaded. See README > Deploy."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.ready == 'true'
+      - uses: actions/setup-python@v5
+        if: steps.check.outputs.ready == 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+      - if: steps.check.outputs.ready == 'true'
+        run: pip install -r requirements.txt
+      - name: Apply database migrations
+        if: steps.check.outputs.ready == 'true'
+        run: python -m pipeline.db
+      - name: Load train data
+        if: steps.check.outputs.ready == 'true'
+        run: python -m pipeline.sources.digitraffic_trains --days-back "${{ inputs.days_back || '1' }}"
