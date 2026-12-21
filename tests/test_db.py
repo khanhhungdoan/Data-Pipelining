@@ -1,11 +1,12 @@
 from datetime import datetime, timezone
 
-from pipeline.db import migrate
+from pipeline.db import MIGRATIONS_DIR, migrate
 
 
 def test_migrate_creates_tables_and_is_rerunnable(db_conn):
     first = migrate(db_conn)
-    assert first == ["001_init.sql"]
+    assert first == sorted(p.name for p in MIGRATIONS_DIR.glob("*.sql"))
+    assert first[0] == "001_init.sql"
     assert migrate(db_conn) == []  # second run applies nothing
 
 
