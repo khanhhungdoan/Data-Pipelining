@@ -7,7 +7,7 @@ clean it, store it in PostgreSQL, and show it in a Streamlit dashboard.
 
 ```
 Finnish open data APIs ──> Python ingest job ──> PostgreSQL ──> Streamlit dashboard
- (Fingrid, FMI, ...)      (GitHub Actions, cron)   (hosted)
+ (FMI, Digitraffic, ...)   (GitHub Actions, cron)   (hosted)
 ```
 
 - **Production:** a scheduled GitHub Actions job writes to a hosted PostgreSQL
@@ -50,7 +50,7 @@ Stop the database with `docker compose down` (add `-v` to delete its data too).
 ## Roadmap
 
 - [x] Project skeleton, local database, schema, migrations, CI
-- [ ] Fingrid electricity ingest (fetch, clean, upsert) with tests
+- [ ] First ingest job from a key-free source (fetch, clean, upsert) with tests
 - [ ] Scheduled GitHub Actions job writing to hosted PostgreSQL
 - [ ] Streamlit dashboard
-- [ ] Add FMI weather data and compare it with electricity use
+- [ ] Add a second source (e.g. Digitraffic) and combine it with the first

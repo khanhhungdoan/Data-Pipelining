@@ -1,9 +1,9 @@
--- Core schema, shared by every data source (Fingrid, FMI, ...).
+-- Core schema, shared by every data source (FMI, Digitraffic, ...).
 
 -- What each series is: one row per dataset we track.
 CREATE TABLE series (
-    source       text NOT NULL,           -- e.g. 'fingrid', 'fmi'
-    series_id    text NOT NULL,           -- the source's own id, e.g. Fingrid dataset '124'
+    source       text NOT NULL,           -- e.g. 'fmi', 'digitraffic'
+    series_id    text NOT NULL,           -- the source's own id, e.g. FMI station + parameter
     name         text NOT NULL,
     unit         text,                    -- e.g. 'MW', 'degC'
     description  text,

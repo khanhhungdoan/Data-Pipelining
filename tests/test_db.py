@@ -11,14 +11,14 @@ def test_migrate_creates_tables_and_is_rerunnable(db_conn):
 
 def test_observation_primary_key_supports_upsert(db_conn):
     migrate(db_conn)
-    db_conn.execute("INSERT INTO series (source, series_id, name, unit) VALUES ('fingrid', '124', 'Consumption', 'MW')")
+    db_conn.execute("INSERT INTO series (source, series_id, name, unit) VALUES ('fmi', '100971:t2m', 'Helsinki Kaisaniemi temperature', 'degC')")
     upsert = """
         INSERT INTO observations (source, series_id, start_time, value)
-        VALUES ('fingrid', '124', %s, %s)
+        VALUES ('fmi', '100971:t2m', %s, %s)
         ON CONFLICT (source, series_id, start_time) DO UPDATE SET value = EXCLUDED.value
     """
     t = datetime(2026, 12, 21, 12, tzinfo=timezone.utc)
-    db_conn.execute(upsert, (t, 9000.0))
-    db_conn.execute(upsert, (t, 9100.0))  # same timestamp: update, not duplicate
+    db_conn.execute(upsert, (t, -3.5))
+    db_conn.execute(upsert, (t, -3.2))  # same timestamp: update, not duplicate
     rows = db_conn.execute("SELECT value FROM observations").fetchall()
-    assert rows == [(9100.0,)]
+    assert rows == [(-3.2,)]
