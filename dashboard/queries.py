@@ -48,6 +48,38 @@ def worst_stations(conn, day, category: str, min_arrivals: int = 20, limit: int 
     )
 
 
+def worst_stations_by_day(conn, days: int = 60, min_arrivals: int = 20, limit: int = 10) -> pd.DataFrame:
+    """Least punctual stations for every recent day and category, in ONE query.
+
+    The dashboard used to run one query per day and category, which meant
+    ~120 round trips to the hosted database and a slow first page load.
+    """
+    return _frame(
+        conn,
+        """
+        WITH recent AS (
+            SELECT DISTINCT departure_date FROM station_punctuality_daily
+            ORDER BY departure_date DESC LIMIT %s
+        ), ranked AS (
+            SELECT s.departure_date AS day, s.train_category AS category, s.station,
+                   s.arrivals, s.on_time_pct::float AS on_time_pct,
+                   s.avg_delay_minutes::float AS avg_delay_minutes,
+                   row_number() OVER (
+                       PARTITION BY s.departure_date, s.train_category
+                       ORDER BY s.on_time_pct ASC, s.arrivals DESC
+                   ) AS rank
+            FROM station_punctuality_daily s
+            JOIN recent USING (departure_date)
+            WHERE s.arrivals >= %s
+        )
+        SELECT day, category, station, arrivals, on_time_pct, avg_delay_minutes
+        FROM ranked WHERE rank <= %s
+        ORDER BY day DESC, category, rank
+        """,
+        (days, min_arrivals, limit),
+    )
+
+
 def recent_runs(conn, limit: int = 10) -> pd.DataFrame:
     return _frame(
         conn,

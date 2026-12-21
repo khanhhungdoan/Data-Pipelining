@@ -37,17 +37,18 @@ def database_url() -> str | None:
         return None
 
 
-@st.cache_data(ttl=600)  # re-query at most every 10 minutes
+@st.cache_data(ttl=600, show_spinner=False)  # re-query at most every 10 minutes
 def load(url: str):
-    with psycopg.connect(url) as conn:
+    # 4 queries in total, so the page stays quick even over a long-distance connection.
+    with psycopg.connect(url, connect_timeout=20) as conn:
         days = queries.available_days(conn)
         national = queries.national_daily(conn)
         runs = queries.recent_runs(conn)
-        worst = {
-            (d, c): queries.worst_stations(conn, d, c)
-            for d in days[:60]
-            for c in CATEGORY_COLORS
-        }
+        worst_all = queries.worst_stations_by_day(conn)
+    worst = {
+        (d, c): grp.drop(columns=["day", "category"]).reset_index(drop=True)
+        for (d, c), grp in worst_all.groupby(["day", "category"])
+    }
     return days, national, runs, worst
 
 
@@ -62,7 +63,13 @@ if not url:
     st.error("DATABASE_URL is not set. See the README for setup.")
     st.stop()
 
-days, national, runs, worst = load(url)
+# The free hosted database sleeps when idle; the first visit can take a few seconds.
+try:
+    with st.spinner("Loading data (waking up the database if it was asleep)..."):
+        days, national, runs, worst = load(url)
+except psycopg.OperationalError:
+    st.error("Could not reach the database right now. Please refresh in a minute.")
+    st.stop()
 if not days:
     st.info("No data yet. Run `python -m pipeline.sources.digitraffic_trains` first.")
     st.stop()
