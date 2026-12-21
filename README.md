@@ -3,6 +3,11 @@
 An end-to-end data pipeline with a dashboard: pull Finnish open data on a schedule,
 clean it, store it in PostgreSQL, and show it in a Streamlit dashboard.
 
+**Live dashboard:** https://finnish-train-punctuality.streamlit.app/ (Finnish passenger train punctuality, updated hourly)
+
+![tests](https://github.com/khanhhungdoan/Data-Pipelining/actions/workflows/tests.yml/badge.svg)
+![ingest](https://github.com/khanhhungdoan/Data-Pipelining/actions/workflows/ingest.yml/badge.svg)
+
 ## Architecture
 
 ```
