@@ -1,0 +1,292 @@
+[
+ {
+  "commuterLineID": "",
+  "runningCurrently": false,
+  "cancelled": false,
+  "version": 293817437220,
+  "timetableType": "ADHOC",
+  "timetableAcceptanceDate": "2026-12-04T06:10:56.000Z",
+  "departureDate": "2026-12-20",
+  "trainNumber": 1,
+  "operatorUICCode": 10,
+  "operatorShortCode": "vr",
+  "timeTableRows": [
+   {
+    "type": "DEPARTURE",
+    "commercialTrack": "10",
+    "cancelled": false,
+    "scheduledTime": "2026-12-20T04:54:00.000Z",
+    "actualTime": "2026-12-20T04:54:07.000Z",
+    "differenceInMinutes": 0,
+    "commercialStop": true,
+    "causes": [],
+    "stationShortCode": "HKI",
+    "stationUICCode": 1,
+    "countryCode": "FI",
+    "stopSector": "B1",
+    "trainReady": {
+     "accepted": true,
+     "source": "KUPLA",
+     "timestamp": "2026-12-20T04:48:34.000Z"
+    },
+    "trainStopping": true
+   },
+   {
+    "type": "ARRIVAL",
+    "commercialTrack": "4",
+    "cancelled": false,
+    "scheduledTime": "2026-12-20T04:59:00.000Z",
+    "actualTime": "2026-12-20T04:58:47.000Z",
+    "differenceInMinutes": 0,
+    "commercialStop": true,
+    "causes": [],
+    "stationShortCode": "PSL",
+    "stationUICCode": 10,
+    "countryCode": "FI",
+    "stopSector": "C2",
+    "trainStopping": true
+   },
+   {
+    "type": "DEPARTURE",
+    "commercialTrack": "4",
+    "cancelled": false,
+    "scheduledTime": "2026-12-20T05:00:00.000Z",
+    "actualTime": "2026-12-20T05:00:19.000Z",
+    "differenceInMinutes": 0,
+    "commercialStop": true,
+    "causes": [],
+    "stationShortCode": "PSL",
+    "stationUICCode": 10,
+    "countryCode": "FI",
+    "stopSector": "C2",
+    "trainStopping": true
+   },
+   {
+    "type": "ARRIVAL",
+    "commercialTrack": "",
+    "cancelled": false,
+    "scheduledTime": "2026-12-20T05:00:53.000Z",
+    "actualTime": "2026-12-20T05:01:33.000Z",
+    "differenceInMinutes": 1,
+    "causes": [],
+    "stationShortCode": "LOP",
+    "stationUICCode": 1370,
+    "countryCode": "FI",
+    "trainStopping": false
+   },
+   {
+    "type": "DEPARTURE",
+    "commercialTrack": "",
+    "cancelled": false,
+    "scheduledTime": "2026-12-20T05:00:53.000Z",
+    "actualTime": "2026-12-20T05:01:33.000Z",
+    "differenceInMinutes": 1,
+    "causes": [],
+    "stationShortCode": "LOP",
+    "stationUICCode": 1370,
+    "countryCode": "FI",
+    "trainStopping": false
+   },
+   {
+    "type": "ARRIVAL",
+    "commercialTrack": "2",
+    "cancelled": false,
+    "scheduledTime": "2026-12-20T08:01:00.000Z",
+    "actualTime": "2026-12-20T08:08:22.000Z",
+    "differenceInMinutes": 7,
+    "commercialStop": true,
+    "causes": [],
+    "stationShortCode": "SPL",
+    "stationUICCode": 507,
+    "countryCode": "FI",
+    "trainStopping": true
+   }
+  ],
+  "trainCategory": "Long-distance",
+  "trainType": "IC"
+ },
+ {
+  "commuterLineID": "H",
+  "runningCurrently": false,
+  "cancelled": false,
+  "version": 293817443919,
+  "timetableType": "REGULAR",
+  "timetableAcceptanceDate": "2026-10-29T06:47:06.000Z",
+  "departureDate": "2026-12-20",
+  "trainNumber": 1537,
+  "operatorUICCode": 10,
+  "operatorShortCode": "vr",
+  "timeTableRows": [
+   {
+    "type": "DEPARTURE",
+    "commercialTrack": "11",
+    "cancelled": false,
+    "scheduledTime": "2026-12-20T16:23:00.000Z",
+    "actualTime": "2026-12-20T16:22:59.000Z",
+    "differenceInMinutes": 0,
+    "commercialStop": true,
+    "causes": [],
+    "stationShortCode": "HKI",
+    "stationUICCode": 1,
+    "countryCode": "FI",
+    "stopSector": "C3",
+    "trainReady": {
+     "accepted": true,
+     "source": "KUPLA",
+     "timestamp": "2026-12-20T16:22:07.000Z"
+    },
+    "trainStopping": true
+   },
+   {
+    "type": "ARRIVAL",
+    "commercialTrack": "8",
+    "cancelled": false,
+    "scheduledTime": "2026-12-20T16:27:00.000Z",
+    "actualTime": "2026-12-20T16:27:34.000Z",
+    "differenceInMinutes": 1,
+    "commercialStop": true,
+    "causes": [],
+    "stationShortCode": "PSL",
+    "stationUICCode": 10,
+    "countryCode": "FI",
+    "stopSector": "C3",
+    "trainStopping": true
+   },
+   {
+    "type": "DEPARTURE",
+    "commercialTrack": "8",
+    "cancelled": false,
+    "scheduledTime": "2026-12-20T16:27:30.000Z",
+    "actualTime": "2026-12-20T16:27:56.000Z",
+    "differenceInMinutes": 0,
+    "commercialStop": true,
+    "causes": [],
+    "stationShortCode": "PSL",
+    "stationUICCode": 10,
+    "countryCode": "FI",
+    "stopSector": "C3",
+    "trainStopping": true
+   },
+   {
+    "type": "ARRIVAL",
+    "commercialTrack": "",
+    "cancelled": false,
+    "scheduledTime": "2026-12-20T16:28:30.000Z",
+    "actualTime": "2026-12-20T16:29:04.000Z",
+    "differenceInMinutes": 1,
+    "causes": [],
+    "stationShortCode": "ILA",
+    "stationUICCode": 9,
+    "countryCode": "FI",
+    "trainStopping": false
+   }
+  ],
+  "trainCategory": "Commuter",
+  "trainType": "HL"
+ },
+ {
+  "commuterLineID": "",
+  "runningCurrently": false,
+  "cancelled": false,
+  "version": 293817430515,
+  "timetableType": "REGULAR",
+  "timetableAcceptanceDate": "2026-10-29T06:47:06.000Z",
+  "departureDate": "2026-12-20",
+  "trainNumber": 2003,
+  "operatorUICCode": 10,
+  "operatorShortCode": "vr",
+  "timeTableRows": [
+   {
+    "type": "DEPARTURE",
+    "commercialTrack": "228",
+    "cancelled": false,
+    "scheduledTime": "2026-12-20T00:58:00.000Z",
+    "actualTime": "2026-12-20T00:39:54.000Z",
+    "differenceInMinutes": -18,
+    "commercialStop": true,
+    "causes": [
+     {
+      "categoryCode": "E",
+      "categoryCodeId": 335611978,
+      "detailedCategoryCode": "E1",
+      "detailedCategoryCodeId": 18088200
+     }
+    ],
+    "stationShortCode": "KVLA",
+    "stationUICCode": 1132,
+    "countryCode": "FI",
+    "trainReady": {
+     "accepted": true,
+     "source": "KUPLA",
+     "timestamp": "2026-12-20T00:37:25.000Z"
+    },
+    "trainStopping": true
+   },
+   {
+    "type": "ARRIVAL",
+    "commercialTrack": "",
+    "cancelled": false,
+    "scheduledTime": "2026-12-20T01:02:00.000Z",
+    "actualTime": "2026-12-20T00:41:22.000Z",
+    "differenceInMinutes": -21,
+    "causes": [],
+    "stationShortCode": "KVT",
+    "stationUICCode": 1134,
+    "countryCode": "FI",
+    "trainStopping": false
+   }
+  ],
+  "trainCategory": "Cargo",
+  "trainType": "T"
+ },
+ {
+  "commuterLineID": "",
+  "runningCurrently": false,
+  "cancelled": true,
+  "version": 293817441065,
+  "timetableType": "REGULAR",
+  "timetableAcceptanceDate": "2026-08-24T08:53:23.000Z",
+  "departureDate": "2026-12-20",
+  "trainNumber": 58,
+  "operatorUICCode": 10,
+  "operatorShortCode": "vr",
+  "timeTableRows": [
+   {
+    "type": "DEPARTURE",
+    "commercialTrack": "",
+    "cancelled": true,
+    "scheduledTime": "2026-12-20T18:38:00.000Z",
+    "commercialStop": true,
+    "causes": [],
+    "stationShortCode": "VS",
+    "stationUICCode": 288,
+    "countryCode": "FI",
+    "trainStopping": true
+   },
+   {
+    "type": "ARRIVAL",
+    "commercialTrack": "",
+    "cancelled": true,
+    "scheduledTime": "2026-12-20T18:53:00.000Z",
+    "causes": [],
+    "stationShortCode": "LAI",
+    "stationUICCode": 293,
+    "countryCode": "FI",
+    "trainStopping": false
+   },
+   {
+    "type": "DEPARTURE",
+    "commercialTrack": "",
+    "cancelled": true,
+    "scheduledTime": "2026-12-20T18:53:00.000Z",
+    "causes": [],
+    "stationShortCode": "LAI",
+    "stationUICCode": 293,
+    "countryCode": "FI",
+    "trainStopping": false
+   }
+  ],
+  "trainCategory": "Long-distance",
+  "trainType": "S"
+ }
+]
