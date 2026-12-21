@@ -4,6 +4,7 @@ Run locally:  streamlit run dashboard/app.py
 Reads DATABASE_URL from the environment, .env, or Streamlit secrets.
 """
 
+import importlib
 import os
 import sys
 from datetime import datetime
@@ -17,6 +18,11 @@ from dotenv import load_dotenv
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import queries  # noqa: E402
+
+# When Streamlit Cloud pulls new code it re-runs app.py, but a helper module that
+# was already imported can stay cached in its old version. Reloading it on every
+# run keeps app.py and queries.py in sync (it is a small file, so this is cheap).
+queries = importlib.reload(queries)
 
 load_dotenv()
 
