@@ -7,7 +7,8 @@ import pandas as pd
 import psycopg
 import streamlit as st
 
-from ml.predict import build_row, known_categories, load_bundle, lookup_weather, predict
+from ml.features import WEATHER_MAX_AGE_HOURS
+from ml.predict import build_row, known_categories, load_bundle, lookup_weather, predict, weather_hour
 
 FINLAND = ZoneInfo("Europe/Helsinki")
 TRAIN_TYPES = {  # as seen in the data
@@ -102,40 +103,50 @@ def render(url: str) -> None:
         with psycopg.connect(url, connect_timeout=20) as conn:
             weather = lookup_weather(conn, station, scheduled)
     except psycopg.Error:
-        pass
-    result = predict(b, build_row(station, category, train_type, line, scheduled, trip_minutes, weather))
-
-    m1, m2 = st.columns(2)
-    m1.metric("Model: chance of 3+ min late", f"{result['probability_late']:.0%}")
-    m2.metric("Baseline: historical late rate", f"{result['baseline_probability']:.0%}",
-              help="How often arrivals at this station, hour and train category were late in the training period.")
-    if weather:
-        st.caption(
-            f"Weather used: {fmt(weather['temperature_c'], '°C')}, wind {fmt(weather['wind_speed_ms'], 'm/s')}, "
-            f"rain {fmt(weather['precip_mm'], 'mm/h')}, from an FMI station {weather['weather_station_distance_km']} km away"
-            + ("" if weather["exact_hour"] else " (latest available, the exact hour isn't observed yet)") + "."
+        st.warning("Could not reach the database for the weather, so no prediction was made.")
+        return
+    if weather is None:
+        # Same rule as the API: the model was trained only on rows with weather,
+        # so it doesn't guess without it.
+        st.info(
+            f"No weather observation for this station in the {WEATHER_MAX_AGE_HOURS} hours before "
+            f"{weather_hour(scheduled).astimezone(FINLAND):%d %b %H:%M}. The model only predicts up to a few "
+            "hours past the newest loaded weather. Try an earlier arrival time."
         )
     else:
-        st.caption("No recent weather for this station, so the model predicted without it.")
+        result = predict(b, build_row(station, category, train_type, line, scheduled, trip_minutes, weather))
+        m1, m2 = st.columns(2)
+        m1.metric("Model: chance of 3+ min late", f"{result['probability_late']:.0%}")
+        m2.metric("Baseline: historical late rate", f"{result['baseline_probability']:.0%}",
+                  help="How often arrivals at this station, hour and train category were late in the training period.")
+        st.caption(
+            f"Weather used: {fmt(weather['temperature_c'], '°C')}, wind {fmt(weather['wind_speed_ms'], 'm/s')}, "
+            f"rain {fmt(weather['precip_mm'], 'mm/h')}, observed at "
+            f"{datetime.fromisoformat(weather['obs_time']).astimezone(FINLAND):%d %b %H:%M} at an FMI station "
+            f"{weather['weather_station_distance_km']} km away."
+        )
 
     st.subheader("How good is the model?")
     m = info["metrics"]
-    rows = [
-        ("Model (timetable + weather)", m["model"]),
-        ("Same model without weather", m["model_without_weather"]),
-        ("Baseline: historical late rate", m["baseline_historical_rate"]),
-        ("Always predict the average rate", m["constant_train_rate"]),
-    ]
-    table = pd.DataFrame(
-        [{"Method": n, "ROC AUC (higher is better)": s["roc_auc"],
-          "Average precision (higher is better)": s["average_precision"],
-          "Brier score (lower is better)": s["brier"]} for n, s in rows]
-    )
-    st.dataframe(table, hide_index=True)
+    rows = []
+    for cat, c in m["by_category"].items():
+        d = c["model_vs_baseline"]
+        rows.append({
+            "Trains": cat,
+            "Test arrivals": f"{c['test_arrivals']:,}",
+            "Late": f"{c['late_rate']:.1%}",
+            "ROC AUC model": c["model"]["roc_auc"],
+            "ROC AUC baseline": c["baseline_historical_rate"]["roc_auc"],
+            "Difference (95% CI)": f"{d['auc_difference']:+.3f} ({d['ci95'][0]:+.3f} to {d['ci95'][1]:+.3f})",
+            "Avg. precision model": c["model"]["average_precision"],
+            "Avg. precision baseline": c["baseline_historical_rate"]["average_precision"],
+        })
+    st.dataframe(pd.DataFrame(rows), hide_index=True)
     st.caption(
         f"Trained on {info['train_period'][0]} to {info['train_period'][1]} "
         f"({info['train_arrivals']:,} arrivals), tested on the later days {info['test_period'][0]} to "
-        f"{info['test_period'][1]} ({info['test_arrivals']:,} arrivals, {info['test_late_rate']:.1%} late). "
-        "The model ranks risky arrivals somewhat better than the baseline and finds the worst ones clearly better "
-        "(average precision), but weather adds very little in this period."
+        f"{info['test_period'][1]}. Baseline = how often arrivals at that station, hour and train category "
+        "were late in training. The model is clearly better at spotting the worst arrivals (average precision). "
+        "For commuter trains its ranking (ROC AUC) is only slightly better and the 95% interval includes zero; "
+        "for long-distance trains it is reliably better. The interval comes from resampling whole train runs."
     )

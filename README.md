@@ -35,7 +35,7 @@ FMI (weather) ────────┘   (GitHub Actions)       (hosted)     
 | `db/migrations/` | Numbered SQL files, applied in order by `python -m pipeline.db` |
 | `tests/` | pytest tests. Database tests run in a throwaway schema and skip if no DB is available. `test_dashboard_app.py` runs the real dashboard script against a real database |
 | `dashboard/` | Streamlit dashboard (`app.py`), its SQL (`queries.py`) and the prediction tab |
-| `ml/` | Delay model: features, baseline, training, prediction |
+| `ml/` | Delay model: features (and the `ml_arrivals` refresh), baseline, training, evaluation with bootstrap intervals, prediction |
 | `models/` | Trained model (`delay_model.joblib`) and its test metrics (`metrics.json`) |
 | `api/` | FastAPI prediction service |
 | `docker-compose.yml` | Local PostgreSQL 16, the dashboard, the API, and a one-off loader |
@@ -43,6 +43,7 @@ FMI (weather) ────────┘   (GitHub Actions)       (hosted)     
 | `.github/workflows/tests.yml` | CI that runs the tests against a real PostgreSQL |
 | `.github/workflows/ingest.yml` | Hourly scheduled load into the hosted database |
 | `.github/workflows/keep-dashboard-awake.yml` | Opens the live dashboard every 4 hours so it doesn't fall asleep; fails if the page shows an error |
+| `.github/workflows/retrain-check.yml` | Monthly retrain on all kept data; fails if the model doesn't beat the baseline |
 | `scripts/wake_dashboard.py` | Headless-browser visit used by that workflow |
 
 ## Database schema
@@ -57,6 +58,8 @@ FMI (weather) ────────┘   (GitHub Actions)       (hosted)     
   30 days (`TRAIN_STOPS_RETENTION_DAYS`) because one day is ~7 MB and free hosted tiers are small.
 - `weather_stations`, `weather_observations`: hourly FMI temperature, wind and precipitation (kept 30 days).
 - `train_stations`: railway stations from Digitraffic, each linked to its nearest active weather station.
+- `ml_arrivals`: the delay model's rows (features and label, one per arrival), kept permanently so the
+  model can be retrained on more than 30 days.
 
 ## Data sources
 
@@ -80,54 +83,78 @@ python -m pipeline.sources.fmi_weather --days-back 7              # weather for 
 
 **Rule against leakage:** the model only gets what is known **one hour before the scheduled
 arrival**: station, train type and commuter line, hour and weekday, minutes since the train's
-first scheduled stop (from the timetable), and the weather in the last full hour that ended at
-least an hour before arrival, at the nearest FMI station. It never sees actual times or delays of
-the train it predicts. `tests/test_ml.py` checks both rules.
+first scheduled stop (from the timetable), and the latest hourly weather observation that ended at
+least an hour before arrival (at most 6 hours older than that) at the nearest FMI station.
+Training and the API use exactly the same weather rule. The model never sees actual times or
+delays of the train it predicts. `tests/test_ml.py` checks these rules.
 
 **Method:**
 - **Baseline first:** the late rate for that station, hour and train category in the training
   period (smoothed toward the station's overall rate so rare combinations aren't 0% or 100%).
 - **Model:** scikit-learn `HistGradientBoostingClassifier` on the features above.
-- **Time-based split:** trained on 16 Nov to 12 Dec 2026 (401,611 arrivals), tested on the
-  later days 13 to 21 Dec (132,752 arrivals, 9.3% late). No random split, because neighbouring
-  arrivals are strongly related and a random split would leak the test days into training.
+- **Time-based split:** trained on 16 Nov to 12 Dec 2026 (401,332 arrivals, 7.8% late), tested
+  on the later days 13 to 21 Dec (132,734 arrivals, 9.3% late). No random split, because
+  neighbouring arrivals are strongly related and a random split would leak the test days into training.
+- **Uncertainty:** 95% intervals from a bootstrap that resamples whole train runs (all stops of
+  one train on one day), because one delay carries on to the next stops of the same train.
 
-**Results on the test days** (from `models/metrics.json`):
+**Results on the test days, per train category** (from `models/metrics.json`). Results are split
+by category because the overall score is flattered by the mix: long-distance trains are late
+much more often than commuter trains, and both the model and the baseline get that for free.
 
-| Method | ROC AUC ↑ | Average precision ↑ | Brier score ↓ |
-|---|---|---|---|
-| Model (timetable + weather) | 0.795 | 0.434 | 0.0682 |
-| Same model without weather | 0.790 | 0.433 | 0.0681 |
-| Baseline: historical late rate | 0.784 | 0.336 | 0.0729 |
-| Always predict the average rate | 0.500 | 0.094 | 0.0850 |
+| Trains | Test arrivals | Late | ROC AUC model | ROC AUC baseline | Difference (95% interval) | Avg. precision model | Avg. precision baseline |
+|---|---|---|---|---|---|---|---|
+| Commuter | 117,656 | 7.3% | 0.764 | 0.755 | +0.009 (−0.006 to +0.023) | 0.401 | 0.288 |
+| Long-distance | 15,078 | 25.2% | 0.695 | 0.672 | +0.023 (+0.013 to +0.034) | 0.429 | 0.403 |
+
+ROC AUC measures how well arrivals are ranked from least to most risky (0.5 = random). Average
+precision measures how well the late arrivals are found among the ones flagged as risky.
 
 **What this means, honestly:**
-- The model only **slightly** beats the baseline at ranking arrivals by risk (ROC AUC 0.795 vs
-  0.784). Most of the signal is "which station, line and time of day", which the baseline
-  already captures.
-- It is **clearly better at picking out the arrivals that do end up late** (average precision
-  0.43 vs 0.34) and its probabilities are a bit more accurate (lower Brier score).
-- **Weather adds almost nothing** in this period: removing it changes ROC AUC by 0.005. The
-  five weeks may simply not include enough unusual weather, and nearest-station weather is a rough
-  proxy for conditions along a whole route. More data, including heavy snow, would be the honest test.
+- For **commuter trains** (89% of arrivals) the model ranks arrivals only a little better than the
+  baseline, and the interval includes zero, so that difference isn't reliable. It is clearly better
+  at **picking out the arrivals that do end up late** (average precision 0.40 vs 0.29).
+- For **long-distance trains** the model is reliably better than the baseline, but both are weak
+  (ROC AUC around 0.7): from the timetable alone, a long-distance train's delay is hard to predict.
+- **Weather barely matters in this period, and not in a consistent direction.** Over 3 training
+  runs with different random seeds, removing all weather changed ROC AUC by about +0.005 for
+  commuter trains and −0.007 for long-distance trains. The five weeks may simply not include
+  enough unusual weather, and nearest-station weather is a rough proxy for a whole route.
+- **Precipitation stays in.** It had a slightly negative permutation importance, so I retrained
+  without it: that was worse in 3 out of 3 seeds (overall ROC AUC 0.776 to 0.787 instead of 0.792 to 0.795).
+  Permutation importance describes one fitted model, not what happens when you refit without a feature.
+- Differences of about 0.005 between training runs are normal noise here, so small gaps in the
+  table should not be over-read.
 - The most useful features by permutation importance are commuter line, station, minutes into
   the trip and hour of day.
+
+**API input contract:** every input the model was trained with is required. A commuter train must
+have a commuter line and a long-distance train must not; `trip_minutes` is required; weather either
+comes in the request (temperature and wind; precipitation may be null, as for stations that don't
+measure it) or is looked up in the database. If no weather observation exists within the window,
+the API returns an error instead of guessing, which also means it only predicts up to a few hours
+past the newest loaded weather.
+
+**Data kept for retraining:** raw train stops are deleted after 30 days to stay inside the free
+database. Each ingest run therefore also writes the model's rows (features and label only) to a
+permanent `ml_arrivals` table, about 60 MB per month. Training reads from that table and stops
+with an error if you ask for a start date older than the data it has, instead of quietly training
+on less. A monthly workflow (`retrain-check`) retrains on everything available and fails if the
+new model does not beat the baseline in each category; it does not replace the committed model by itself.
 
 **Use it:**
 
 ```bash
+python -m ml.features --days-back 30                     # fill the ml_arrivals table
 python -m ml.train --start 2026-11-16 --end 2026-12-21   # retrain from the database
 uvicorn api.main:app --reload                            # API docs at http://localhost:8000/docs
 curl -X POST localhost:8000/predict -H 'Content-Type: application/json' -d '{"station": "TPE",
   "scheduled_arrival": "2026-12-22T17:45:00+02:00", "train_category": "Long-distance",
-  "train_type": "IC", "trip_minutes": 95}'
+  "train_type": "IC", "trip_minutes": 95, "temperature_c": -8, "wind_speed_ms": 4}'
 ```
 
-The API looks up the weather from the database when `DATABASE_URL` is set, or takes it in the
-request. The dashboard's **Delay prediction** tab uses the same model file.
-
-The committed model was trained on a local database backfilled with 36 days of data
-(the hosted database keeps only 30 days of raw rows).
+The dashboard's **Delay prediction** tab uses the same model file and the same rules.
+The committed model was trained on a local database backfilled with 36 days of data.
 
 ## Run it locally
 
@@ -166,8 +193,9 @@ These steps need your own accounts, so they are done by hand once:
    branch `main`, file `dashboard/app.py`. Under *Advanced settings > Secrets* add
    `DATABASE_URL = "<the same connection string>"`.
 
-Note: GitHub pauses scheduled workflows in public repos after 60 days with no repository activity.
-Re-enable it from the Actions tab if that happens.
+Note: GitHub pauses scheduled workflows (ingest, keep-dashboard-awake, retrain-check) in public
+repos after 60 days with no repository activity. Any commit resets the clock; if they do get
+paused, re-enable them from the Actions tab.
 
 ## Roadmap
 
@@ -177,5 +205,6 @@ Re-enable it from the Actions tab if that happens.
 - [x] Streamlit dashboard
 - [x] Add a second source (FMI weather) and combine it with the first
 - [x] Delay prediction model with a baseline, served by an API and a dashboard tab
+- [x] Keep the model's training rows permanently, with a monthly retrain check
 - [ ] Retrain on a longer period (including heavy snow) and check whether weather starts to matter
 - [ ] Use real-time position of the train (delay at earlier stops) for short-horizon predictions
