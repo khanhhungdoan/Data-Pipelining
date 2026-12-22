@@ -3,7 +3,10 @@
 An end-to-end data pipeline with a dashboard: pull Finnish open data on a schedule,
 clean it, store it in PostgreSQL, and show it in a Streamlit dashboard.
 
-**Live dashboard:** https://finnish-train-punctuality.streamlit.app/ (Finnish passenger train punctuality)
+![Dashboard showing daily on-time percentage for commuter and long-distance trains and the least punctual stations](docs/dashboard.png)
+
+**Live dashboard:** https://finnish-train-punctuality.streamlit.app/ (Finnish passenger train punctuality).
+It runs on Streamlit's free tier, so if it has been idle it may show a "wake up" screen first; click the button and it loads in under a minute.
 
 ![tests](https://github.com/khanhhungdoan/Data-Pipelining/actions/workflows/tests.yml/badge.svg)
 ![ingest](https://github.com/khanhhungdoan/Data-Pipelining/actions/workflows/ingest.yml/badge.svg)
@@ -26,12 +29,14 @@ Finnish open data APIs ──> Python ingest job ──> PostgreSQL ──> Stre
 | `pipeline/` | Python package: config, database access, run logging |
 | `pipeline/sources/` | One module per data source (fetch, clean, upsert) |
 | `db/migrations/` | Numbered SQL files, applied in order by `python -m pipeline.db` |
-| `tests/` | pytest tests. Database tests run in a throwaway schema and skip if no DB is available |
+| `tests/` | pytest tests. Database tests run in a throwaway schema and skip if no DB is available. `test_dashboard_app.py` runs the real dashboard script against a real database |
 | `dashboard/` | Streamlit dashboard (`app.py`) and its SQL (`queries.py`) |
 | `docker-compose.yml` | Local PostgreSQL 16, the dashboard, and a one-off loader |
 | `Dockerfile` | Image for the dashboard and loader |
 | `.github/workflows/tests.yml` | CI that runs the tests against a real PostgreSQL |
 | `.github/workflows/ingest.yml` | Hourly scheduled load into the hosted database |
+| `.github/workflows/keep-dashboard-awake.yml` | Opens the live dashboard every 4 hours so it doesn't fall asleep; fails if the page shows an error |
+| `scripts/wake_dashboard.py` | Headless-browser visit used by that workflow |
 
 ## Database schema
 
