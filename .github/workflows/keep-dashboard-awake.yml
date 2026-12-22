@@ -1,0 +1,24 @@
+name: keep-dashboard-awake
+
+# Streamlit Community Cloud sleeps apps after 12 hours without visitors.
+# Visiting every few hours keeps the live link awake for recruiters, and the run
+# turns red if the dashboard is broken, so this doubles as an uptime check.
+# GitHub's scheduler is best-effort (runs can be late or skipped), hence a
+# 4-hour interval well inside the 12-hour limit.
+on:
+  schedule:
+    - cron: "41 */4 * * *"
+  workflow_dispatch:
+
+jobs:
+  visit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install playwright==1.66.1
+      - run: python -m playwright install --with-deps chromium
+      - run: python scripts/wake_dashboard.py
