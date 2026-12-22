@@ -1,6 +1,6 @@
 {
   "target": "arrival 3+ minutes late",
-  "trained_at": "2026-12-22T12:51:47+00:00",
+  "trained_at": "2026-12-22T15:13:56+00:00",
   "train_period": [
     "2026-11-16",
     "2026-12-12"
@@ -9,82 +9,150 @@
     "2026-12-13",
     "2026-12-21"
   ],
-  "train_arrivals": 401611,
-  "test_arrivals": 132752,
-  "train_late_rate": 0.078,
-  "test_late_rate": 0.0935,
-  "weather_coverage": 0.9988,
+  "train_arrivals": 401332,
+  "test_arrivals": 132734,
+  "train_late_rate": 0.0779,
+  "test_late_rate": 0.0934,
   "metrics": {
-    "model": {
-      "roc_auc": 0.7945,
-      "average_precision": 0.4339,
-      "brier": 0.06823,
-      "log_loss": 0.25858
-    },
-    "baseline_historical_rate": {
-      "roc_auc": 0.7843,
-      "average_precision": 0.336,
-      "brier": 0.07291,
-      "log_loss": 0.25991
-    },
-    "constant_train_rate": {
-      "roc_auc": 0.5,
-      "average_precision": 0.0935,
-      "brier": 0.08499,
-      "log_loss": 0.31213
-    },
     "by_category": {
       "Commuter": {
         "test_arrivals": 117656,
         "late_rate": 0.0731,
         "model": {
-          "roc_auc": 0.7636,
-          "average_precision": 0.4049,
-          "brier": 0.05471,
-          "log_loss": 0.22386
+          "roc_auc": 0.7639,
+          "average_precision": 0.4009,
+          "brier": 0.05492,
+          "log_loss": 0.22486
         },
         "baseline_historical_rate": {
-          "roc_auc": 0.7547,
+          "roc_auc": 0.755,
           "average_precision": 0.2882,
           "brier": 0.05967,
-          "log_loss": 0.22511
+          "log_loss": 0.22507
+        },
+        "model_vs_baseline": {
+          "auc_difference": 0.0089,
+          "ci95": [
+            -0.0058,
+            0.0226
+          ],
+          "n_boot": 200,
+          "resampled_by": "train run (departure_date, train_number)"
         }
       },
       "Long-distance": {
-        "test_arrivals": 15096,
-        "late_rate": 0.2524,
+        "test_arrivals": 15078,
+        "late_rate": 0.2519,
         "model": {
-          "roc_auc": 0.6999,
-          "average_precision": 0.4364,
-          "brier": 0.17365,
-          "log_loss": 0.52915
+          "roc_auc": 0.6948,
+          "average_precision": 0.429,
+          "brier": 0.17484,
+          "log_loss": 0.5337
         },
         "baseline_historical_rate": {
-          "roc_auc": 0.6722,
-          "average_precision": 0.4046,
-          "brier": 0.17615,
-          "log_loss": 0.5311
+          "roc_auc": 0.6716,
+          "average_precision": 0.4027,
+          "brier": 0.17608,
+          "log_loss": 0.53095
+        },
+        "model_vs_baseline": {
+          "auc_difference": 0.0232,
+          "ci95": [
+            0.0127,
+            0.0336
+          ],
+          "n_boot": 200,
+          "resampled_by": "train run (departure_date, train_number)"
         }
       }
     },
-    "model_without_weather": {
-      "roc_auc": 0.7897,
-      "average_precision": 0.433,
-      "brier": 0.06805,
-      "log_loss": 0.25579
+    "overall": {
+      "test_arrivals": 132734,
+      "late_rate": 0.0934,
+      "model": {
+        "roc_auc": 0.7935,
+        "average_precision": 0.4287,
+        "brier": 0.06854,
+        "log_loss": 0.25994
+      },
+      "baseline_historical_rate": {
+        "roc_auc": 0.7843,
+        "average_precision": 0.3353,
+        "brier": 0.07289,
+        "log_loss": 0.25981
+      },
+      "constant_train_rate": {
+        "roc_auc": 0.5,
+        "average_precision": 0.0934,
+        "brier": 0.08493,
+        "log_loss": 0.31196
+      },
+      "model_vs_baseline": {
+        "auc_difference": 0.0092,
+        "ci95": [
+          0.0013,
+          0.0172
+        ],
+        "n_boot": 200,
+        "resampled_by": "train run (departure_date, train_number)"
+      }
+    },
+    "ablations": {
+      "without_weather": {
+        "roc_auc": 0.7886,
+        "average_precision": 0.4292,
+        "brier": 0.06826,
+        "log_loss": 0.25867
+      },
+      "without_precipitation": {
+        "roc_auc": 0.7852,
+        "average_precision": 0.422,
+        "brier": 0.06898,
+        "log_loss": 0.26359
+      }
     }
   },
   "permutation_importance_roc_auc": {
-    "commuter_line": 0.1575,
-    "station": 0.0376,
-    "trip_minutes": 0.0358,
-    "hour": 0.0315,
-    "temperature_c": 0.0054,
-    "wind_speed_ms": 0.0046,
-    "weekday": 0.004,
-    "train_type": 0.0007,
-    "train_category": -0.0001,
-    "precip_mm": -0.0068
+    "commuter_line": {
+      "mean": 0.156,
+      "std": 0.0029
+    },
+    "station": {
+      "mean": 0.0428,
+      "std": 0.0017
+    },
+    "trip_minutes": {
+      "mean": 0.0371,
+      "std": 0.0018
+    },
+    "hour": {
+      "mean": 0.0338,
+      "std": 0.0027
+    },
+    "wind_speed_ms": {
+      "mean": 0.0048,
+      "std": 0.001
+    },
+    "weekday": {
+      "mean": 0.0036,
+      "std": 0.0015
+    },
+    "temperature_c": {
+      "mean": 0.0027,
+      "std": 0.0017
+    },
+    "train_type": {
+      "mean": 0.0016,
+      "std": 0.0004
+    },
+    "train_category": {
+      "mean": 0.0001,
+      "std": 0.0
+    },
+    "precip_mm": {
+      "mean": -0.0052,
+      "std": 0.0006
+    }
   },
   "sklearn_version": "1.10.0",
   "features": [

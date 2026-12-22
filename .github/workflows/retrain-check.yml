@@ -1,0 +1,38 @@
+name: retrain-check
+
+# Once a month: retrain the delay model on every day kept in ml_arrivals and fail if
+# it does not beat the historical-rate baseline in each train category. The new model
+# is uploaded as an artifact for review; the committed model is not replaced automatically.
+on:
+  schedule:
+    - cron: "23 5 2 * *"   # 05:23 UTC on the 2nd of each month
+  workflow_dispatch:
+
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - name: Check the database secret is set
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::DATABASE_URL secret is not set."
+            exit 1
+          fi
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Retrain and compare with the baseline
+        run: python -m ml.train --all-available --check --out retrained
+      - name: Upload the retrained model and metrics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: retrained-model
+          path: retrained/
+          if-no-files-found: ignore

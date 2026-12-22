@@ -19,7 +19,7 @@ concurrency:
 jobs:
   ingest:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
     steps:
@@ -50,3 +50,6 @@ jobs:
       - name: Load weather data
         if: steps.check.outputs.ready == 'true'
         run: python -m pipeline.sources.fmi_weather --days-back "${{ inputs.days_back || '1' }}"
+      - name: Update the model's permanent feature table
+        if: steps.check.outputs.ready == 'true'
+        run: python -m ml.features --days-back "${{ inputs.days_back || '1' }}"

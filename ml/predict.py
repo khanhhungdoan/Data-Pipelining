@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 import joblib
 import pandas as pd
 
-from ml.features import FEATURES, LATE_THRESHOLD_MIN
+from ml.features import FEATURES, LATE_THRESHOLD_MIN, WEATHER_MAX_AGE_HOURS
 
 MODEL_PATH = Path(__file__).resolve().parent.parent / "models" / "delay_model.joblib"
 FINLAND = ZoneInfo("Europe/Helsinki")
@@ -32,11 +32,12 @@ def weather_hour(scheduled_arrival: datetime) -> datetime:
     return t.replace(minute=0, second=0, microsecond=0)
 
 
-def lookup_weather(conn, station: str, scheduled_arrival: datetime, max_age_hours: int = 6) -> dict | None:
-    """Weather at the station's nearest FMI station for the right hour.
+def lookup_weather(conn, station: str, scheduled_arrival: datetime) -> dict | None:
+    """Weather at the station's nearest FMI station, by the same rule as training.
 
-    If that hour isn't available yet (arrival far in the future), use the latest
-    observation before it, up to `max_age_hours` old, and say so.
+    The latest hourly observation at or before weather_hour(arrival), at most
+    WEATHER_MAX_AGE_HOURS older (ml.features.REFRESH_SQL does the same). Returns
+    None when there is none, for example for an arrival more than a few hours ahead.
     """
     target = weather_hour(scheduled_arrival)
     row = conn.execute(
@@ -47,7 +48,7 @@ def lookup_weather(conn, station: str, scheduled_arrival: datetime, max_age_hour
         WHERE ts.station = %s AND w.obs_time <= %s AND w.obs_time > %s
         ORDER BY w.obs_time DESC LIMIT 1
         """,
-        (station, target, target - timedelta(hours=max_age_hours)),
+        (station, target, target - timedelta(hours=WEATHER_MAX_AGE_HOURS)),
     ).fetchone()
     if row is None:
         return None
@@ -63,11 +64,13 @@ def lookup_weather(conn, station: str, scheduled_arrival: datetime, max_age_hour
 
 
 def build_row(station: str, train_category: str, train_type: str, commuter_line: str | None,
-              scheduled_arrival: datetime, trip_minutes: float | None, weather: dict | None) -> pd.DataFrame:
+              scheduled_arrival: datetime, trip_minutes: float, weather: dict) -> pd.DataFrame:
+    """One model input row. Every input is required, as in training; inside the
+    weather dict a value may be None when the weather station doesn't measure it
+    (wind is missing for about 8% of training rows, precipitation for about 4%)."""
     if scheduled_arrival.tzinfo is None:
         scheduled_arrival = scheduled_arrival.replace(tzinfo=FINLAND)  # naive = Finnish time
     local = scheduled_arrival.astimezone(FINLAND)
-    w = weather or {}
     row = {
         "station": station,
         "train_category": train_category,
@@ -75,10 +78,10 @@ def build_row(station: str, train_category: str, train_type: str, commuter_line:
         "commuter_line": commuter_line or "none",
         "hour": local.hour,
         "weekday": local.isoweekday(),
-        "trip_minutes": float("nan") if trip_minutes is None else float(trip_minutes),
-        "temperature_c": w.get("temperature_c"),
-        "wind_speed_ms": w.get("wind_speed_ms"),
-        "precip_mm": w.get("precip_mm"),
+        "trip_minutes": float(trip_minutes),
+        "temperature_c": weather.get("temperature_c"),
+        "wind_speed_ms": weather.get("wind_speed_ms"),
+        "precip_mm": weather.get("precip_mm"),
     }
     df = pd.DataFrame([row])[FEATURES]
     for c in ["trip_minutes", "temperature_c", "wind_speed_ms", "precip_mm"]:

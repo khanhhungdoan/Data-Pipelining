@@ -6,7 +6,7 @@ didn't define it (AttributeError). Unit tests of queries.py alone can't see a
 mismatch between the two files; running app.py end to end does.
 """
 
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -41,7 +41,18 @@ def app_db_url(db_conn, monkeypatch):
     return url
 
 
-def test_dashboard_renders_without_errors(app_db_url):
+def _add_current_weather_for_tampere(conn):
+    """The prediction tab defaults to Tampere, one hour from now; give it weather."""
+    ws = "61.49911,23.76208"
+    hour = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    conn.execute("INSERT INTO weather_stations VALUES (%s, 61.5, 23.76)", (ws,))
+    conn.execute("INSERT INTO train_stations VALUES ('TPE', 'Tampere', 61.5, 23.77, true, %s, 0.5)", (ws,))
+    conn.execute("INSERT INTO weather_observations (station_id, obs_time, temperature_c, wind_speed_ms, "
+                 "precip_mm) VALUES (%s, %s, -7, 4, 0)", (ws, hour - timedelta(hours=1)))
+
+
+def test_dashboard_renders_without_errors(app_db_url, db_conn):
+    _add_current_weather_for_tampere(db_conn)
     at = AppTest.from_file(APP, default_timeout=30).run()
     assert not at.exception, [e.value for e in at.exception]
     assert not at.error, [e.value for e in at.error]
@@ -49,6 +60,13 @@ def test_dashboard_renders_without_errors(app_db_url):
     labels = [m.label for m in at.metric]
     assert labels[:3] == ["On time", "Average delay", "Arrivals measured"]
     assert "Model: chance of 3+ min late" in labels
+
+
+def test_prediction_tab_refuses_to_guess_without_weather(app_db_url):
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert "Model: chance of 3+ min late" not in [m.label for m in at.metric]
+    assert any("No weather observation" in i.value for i in at.info)
 
 
 def test_dashboard_switching_filters_works(app_db_url):

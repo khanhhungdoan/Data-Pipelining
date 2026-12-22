@@ -8,17 +8,23 @@ import pytest
 
 from ml import features
 from ml.baseline import HistoricalRateBaseline
-from ml.predict import build_row, predict, weather_hour
+from ml.predict import build_row, lookup_weather, predict, weather_hour
 from ml.train import save, train
 from pipeline.db import migrate
 
 
-def test_dataset_sql_never_reads_how_the_train_actually_ran():
-    sql = features.DATASET_SQL.lower()
+def test_feature_sql_never_reads_how_the_train_actually_ran():
+    sql = features.REFRESH_SQL.lower()
     select_part = sql.split("from stops a")[0].split("select\n", 1)[1]
     # actual_time / delay may only appear in the label, never as a feature.
     assert "actual_time" not in select_part
-    assert select_part.count("delay_minutes") == 1 and "as late" in select_part
+    assert select_part.count("delay_minutes") == 1
+
+
+def test_feature_sql_uses_the_same_weather_rule_as_serving():
+    sql = features.REFRESH_SQL
+    assert "o.obs_time <= date_trunc('hour', a.scheduled_time - interval '1 hour', 'UTC')" in sql
+    assert f"interval '{features.WEATHER_MAX_AGE_HOURS} hours'" in sql
 
 
 def test_weather_hour_is_at_least_one_hour_before_arrival():
@@ -47,8 +53,12 @@ def test_baseline_smooths_and_falls_back():
     assert p[2] == pytest.approx(0.5)  # unseen station: global rate
 
 
+WS = "61.00000,24.00000"
+
+
 def _insert_synthetic_history(conn, days=12):
-    """Arrivals where evening trains at station LATE are usually late."""
+    """Arrivals where evening trains at station LATE are usually late, plus hourly
+    weather for the nearest (only) weather station."""
     rnd = random.Random(0)
     rows = []
     for d in range(days):
@@ -68,21 +78,92 @@ def _insert_synthetic_history(conn, days=12):
             "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
             rows,
         )
+        cur.execute("INSERT INTO weather_stations VALUES (%s, 61, 24)", (WS,))
+        cur.executemany("INSERT INTO train_stations (station, name, lat, lon, passenger_traffic, "
+                        "weather_station_id, weather_distance_km) VALUES (%s, %s, 61, 24, true, %s, 1.0)",
+                        [(s, s, WS) for s in ["ORIG", "LATE", "OK"]])
+        first = datetime(2026, 11, 30, tzinfo=timezone.utc)
+        # Every other hour only, so the "latest observation within 6 hours" rule is exercised.
+        cur.executemany("INSERT INTO weather_observations (station_id, obs_time, temperature_c, wind_speed_ms, "
+                        "precip_mm) VALUES (%s, %s, %s, %s, NULL)",
+                        [(WS, first + timedelta(hours=h), -5.0 + h % 7, 3.0) for h in range(0, 24 * 16, 2)])
+    features.refresh_feature_table(conn, date(2026, 12, 1), date(2026, 12, 1) + timedelta(days=days - 1))
+
+
+def test_feature_table_picks_latest_weather_within_the_window(db_conn):
+    migrate(db_conn)
+    _insert_synthetic_history(db_conn, days=2)
+    rows = db_conn.execute(
+        "SELECT scheduled_time, weather_obs_time FROM ml_arrivals ORDER BY scheduled_time").fetchall()
+    assert len(rows) == 2 * 40 * 3
+    for scheduled, obs in rows:
+        target = weather_hour(scheduled)
+        assert obs <= target and target - obs < timedelta(hours=2)  # weather only every 2 hours
+    # Rerunning is safe (upsert) and doesn't duplicate rows.
+    features.refresh_feature_table(db_conn, date(2026, 12, 1), date(2026, 12, 2))
+    assert db_conn.execute("SELECT count(*) FROM ml_arrivals").fetchone()[0] == 2 * 40 * 3
+
+
+def test_feature_table_survives_pruning_of_raw_stops(db_conn):
+    migrate(db_conn)
+    _insert_synthetic_history(db_conn, days=2)
+    db_conn.execute("DELETE FROM train_stops")
+    assert db_conn.execute("SELECT count(*) FROM ml_arrivals").fetchone()[0] == 2 * 40 * 3
+
+
+def test_training_refuses_a_start_older_than_the_data(db_conn):
+    migrate(db_conn)
+    _insert_synthetic_history(db_conn, days=3)
+    with pytest.raises(features.NotEnoughHistory, match="before the oldest available day 2026-12-01"):
+        features.load_dataset(db_conn, date(2026, 11, 16), date(2026, 12, 3))
+    db_conn.execute("DELETE FROM ml_arrivals")
+    with pytest.raises(features.NotEnoughHistory, match="empty"):
+        features.load_dataset(db_conn, date(2026, 12, 1), date(2026, 12, 3))
 
 
 def test_train_end_to_end_beats_constant_and_saves(db_conn, tmp_path):
     migrate(db_conn)
     _insert_synthetic_history(db_conn)
-    bundle = train(db_conn, date(2026, 12, 1), date(2026, 12, 12))
+    bundle = train(db_conn, date(2026, 12, 1), date(2026, 12, 12), n_boot=30)
     m = bundle["info"]["metrics"]
-    assert m["model"]["roc_auc"] > 0.7  # the pattern is learnable despite noise and little data
-    assert m["model"]["roc_auc"] > m["constant_train_rate"]["roc_auc"]
+    overall = m["overall"]
+    assert overall["model"]["roc_auc"] > 0.7  # the pattern is learnable despite noise and little data
+    assert overall["model"]["roc_auc"] > overall["constant_train_rate"]["roc_auc"]
+    ci = overall["model_vs_baseline"]["ci95"]
+    assert ci[0] <= overall["model_vs_baseline"]["auc_difference"] <= ci[1]
+    assert "Commuter" in m["by_category"]
     assert bundle["info"]["train_period"][1] < bundle["info"]["test_period"][0]
     save(bundle, tmp_path)
     assert (tmp_path / "delay_model.joblib").exists() and (tmp_path / "metrics.json").exists()
 
-    row = build_row("LATE", "Commuter", "HL", "R", datetime(2026, 12, 20, 17, 0, tzinfo=timezone.utc), 30, None)
+    weather = {"temperature_c": -3.0, "wind_speed_ms": 3.0, "precip_mm": None}
+    row = build_row("LATE", "Commuter", "HL", "R", datetime(2026, 12, 20, 17, 0, tzinfo=timezone.utc), 30, weather)
     risky = predict(bundle, row)["probability_late"]
-    row = build_row("LATE", "Commuter", "HL", "R", datetime(2026, 12, 20, 8, 0, tzinfo=timezone.utc), 30, None)
+    row = build_row("LATE", "Commuter", "HL", "R", datetime(2026, 12, 20, 8, 0, tzinfo=timezone.utc), 30, weather)
     calm = predict(bundle, row)["probability_late"]
     assert risky > calm
+
+
+def test_lookup_weather_uses_the_training_rule(db_conn):
+    migrate(db_conn)
+    _insert_synthetic_history(db_conn, days=1)
+    # Arrival 10:30 UTC -> target hour 09:00; observations exist only at even hours -> 08:00.
+    w = lookup_weather(db_conn, "LATE", datetime(2026, 12, 1, 10, 30, tzinfo=timezone.utc))
+    assert datetime.fromisoformat(w["obs_time"]) == datetime(2026, 12, 1, 8, tzinfo=timezone.utc)
+    # More than 6 hours after the last observation: no weather, no prediction.
+    assert lookup_weather(db_conn, "LATE", datetime(2026, 12, 20, 10, 0, tzinfo=timezone.utc)) is None
+
+
+def test_bootstrap_interval_is_wide_for_few_clusters_and_contains_the_estimate():
+    import numpy as np
+
+    from ml.evaluation import bootstrap_auc_difference
+    rng = np.random.default_rng(1)
+    y = rng.integers(0, 2, 400)
+    p_model = y * 0.3 + rng.random(400)
+    p_base = rng.random(400)
+    many = bootstrap_auc_difference(y, p_model, p_base, clusters=np.arange(400), n_boot=100)
+    few = bootstrap_auc_difference(y, p_model, p_base, clusters=np.arange(400) % 8, n_boot=100)
+    assert many["ci95"][0] <= many["auc_difference"] <= many["ci95"][1]
+    assert many["ci95"][0] > 0  # clearly better with 400 independent rows
+    assert few["ci95"][1] - few["ci95"][0] > many["ci95"][1] - many["ci95"][0]
