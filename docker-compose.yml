@@ -29,6 +29,18 @@ services:
     ports:
       - "8501:8501"
 
+  # Delay prediction API at http://localhost:8000/docs
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-pipeline}:${POSTGRES_PASSWORD:-pipeline}@db:5432/${POSTGRES_DB:-pipeline}
+    command: uvicorn api.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "8000:8000"
+
   # One-off loader: docker compose run --rm ingest
   ingest:
     build: .
@@ -38,7 +50,7 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-pipeline}:${POSTGRES_PASSWORD:-pipeline}@db:5432/${POSTGRES_DB:-pipeline}
-    command: sh -c "python -m pipeline.db && python -m pipeline.sources.digitraffic_trains --days-back 7"
+    command: sh -c "python -m pipeline.db && python -m pipeline.sources.digitraffic_trains --days-back 7 && python -m pipeline.sources.fmi_weather --days-back 7"
 
 volumes:
   pgdata:

@@ -1,0 +1,102 @@
+{
+  "target": "arrival 3+ minutes late",
+  "trained_at": "2026-12-22T12:51:47+00:00",
+  "train_period": [
+    "2026-11-16",
+    "2026-12-12"
+  ],
+  "test_period": [
+    "2026-12-13",
+    "2026-12-21"
+  ],
+  "train_arrivals": 401611,
+  "test_arrivals": 132752,
+  "train_late_rate": 0.078,
+  "test_late_rate": 0.0935,
+  "weather_coverage": 0.9988,
+  "metrics": {
+    "model": {
+      "roc_auc": 0.7945,
+      "average_precision": 0.4339,
+      "brier": 0.06823,
+      "log_loss": 0.25858
+    },
+    "baseline_historical_rate": {
+      "roc_auc": 0.7843,
+      "average_precision": 0.336,
+      "brier": 0.07291,
+      "log_loss": 0.25991
+    },
+    "constant_train_rate": {
+      "roc_auc": 0.5,
+      "average_precision": 0.0935,
+      "brier": 0.08499,
+      "log_loss": 0.31213
+    },
+    "by_category": {
+      "Commuter": {
+        "test_arrivals": 117656,
+        "late_rate": 0.0731,
+        "model": {
+          "roc_auc": 0.7636,
+          "average_precision": 0.4049,
+          "brier": 0.05471,
+          "log_loss": 0.22386
+        },
+        "baseline_historical_rate": {
+          "roc_auc": 0.7547,
+          "average_precision": 0.2882,
+          "brier": 0.05967,
+          "log_loss": 0.22511
+        }
+      },
+      "Long-distance": {
+        "test_arrivals": 15096,
+        "late_rate": 0.2524,
+        "model": {
+          "roc_auc": 0.6999,
+          "average_precision": 0.4364,
+          "brier": 0.17365,
+          "log_loss": 0.52915
+        },
+        "baseline_historical_rate": {
+          "roc_auc": 0.6722,
+          "average_precision": 0.4046,
+          "brier": 0.17615,
+          "log_loss": 0.5311
+        }
+      }
+    },
+    "model_without_weather": {
+      "roc_auc": 0.7897,
+      "average_precision": 0.433,
+      "brier": 0.06805,
+      "log_loss": 0.25579
+    }
+  },
+  "permutation_importance_roc_auc": {
+    "commuter_line": 0.1575,
+    "station": 0.0376,
+    "trip_minutes": 0.0358,
+    "hour": 0.0315,
+    "temperature_c": 0.0054,
+    "wind_speed_ms": 0.0046,
+    "weekday": 0.004,
+    "train_type": 0.0007,
+    "train_category": -0.0001,
+    "precip_mm": -0.0068
+  },
+  "sklearn_version": "1.10.0",
+  "features": [
+    "station",
+    "train_category",
+    "train_type",
+    "commuter_line",
+    "hour",
+    "weekday",
+    "trip_minutes",
+    "temperature_c",
+    "wind_speed_ms",
+    "precip_mm"
+  ]
+}
