@@ -46,7 +46,9 @@ def test_dashboard_renders_without_errors(app_db_url):
     assert not at.exception, [e.value for e in at.exception]
     assert not at.error, [e.value for e in at.error]
     assert at.title[0].value == "How punctual are Finnish passenger trains?"
-    assert [m.label for m in at.metric] == ["On time", "Average delay", "Arrivals measured"]
+    labels = [m.label for m in at.metric]
+    assert labels[:3] == ["On time", "Average delay", "Arrivals measured"]
+    assert "Model: chance of 3+ min late" in labels
 
 
 def test_dashboard_switching_filters_works(app_db_url):

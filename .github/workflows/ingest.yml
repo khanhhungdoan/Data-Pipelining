@@ -1,6 +1,6 @@
 name: ingest
 
-# Loads yesterday's and today's train data into the hosted database every hour.
+# Loads yesterday's and today's train and weather data into the hosted database every hour.
 # Needs the DATABASE_URL repository secret (Settings > Secrets and variables > Actions).
 on:
   schedule:
@@ -47,3 +47,6 @@ jobs:
       - name: Load train data
         if: steps.check.outputs.ready == 'true'
         run: python -m pipeline.sources.digitraffic_trains --days-back "${{ inputs.days_back || '1' }}"
+      - name: Load weather data
+        if: steps.check.outputs.ready == 'true'
+        run: python -m pipeline.sources.fmi_weather --days-back "${{ inputs.days_back || '1' }}"

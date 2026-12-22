@@ -1,0 +1,62 @@
+[
+ {
+  "countryCode": "FI",
+  "latitude": 60.171356,
+  "longitude": 24.941444,
+  "passengerTraffic": true,
+  "stationName": "Helsinki asema",
+  "stationShortCode": "HKI",
+  "stationUICCode": 1,
+  "type": "STATION"
+ },
+ {
+  "countryCode": "FI",
+  "latitude": 60.473684,
+  "longitude": 25.090796,
+  "passengerTraffic": true,
+  "stationName": "J\u00e4rvenp\u00e4\u00e4 asema",
+  "stationShortCode": "JP",
+  "stationUICCode": 25,
+  "type": "STATION"
+ },
+ {
+  "countryCode": "FI",
+  "latitude": 60.404297,
+  "longitude": 25.106028,
+  "passengerTraffic": true,
+  "stationName": "Kerava asema",
+  "stationShortCode": "KE",
+  "stationUICCode": 20,
+  "type": "STATION"
+ },
+ {
+  "countryCode": "FI",
+  "latitude": 60.198689,
+  "longitude": 24.933521,
+  "passengerTraffic": true,
+  "stationName": "Pasila asema",
+  "stationShortCode": "PSL",
+  "stationUICCode": 10,
+  "type": "STATION"
+ },
+ {
+  "countryCode": "FI",
+  "latitude": 61.424787,
+  "longitude": 29.371696,
+  "passengerTraffic": true,
+  "stationName": "Simpele",
+  "stationShortCode": "SPL",
+  "stationUICCode": 507,
+  "type": "STATION"
+ },
+ {
+  "countryCode": "FI",
+  "latitude": 61.498236,
+  "longitude": 23.773454,
+  "passengerTraffic": true,
+  "stationName": "Tampere asema",
+  "stationShortCode": "TPE",
+  "stationUICCode": 160,
+  "type": "STATION"
+ }
+]
