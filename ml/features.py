@@ -107,7 +107,7 @@ def load_dataset(conn, start: date, end: date) -> pd.DataFrame:
                    precip_mm, late::int AS late
             FROM ml_arrivals
             WHERE departure_date BETWEEN %s AND %s AND weather_obs_time IS NOT NULL
-            ORDER BY scheduled_time
+            ORDER BY scheduled_time, train_number, station  -- fixed order: same data, same model
             """,
             (start, end),
         )

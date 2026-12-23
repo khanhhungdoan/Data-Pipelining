@@ -53,3 +53,6 @@ jobs:
       - name: Update the model's permanent feature table
         if: steps.check.outputs.ready == 'true'
         run: python -m ml.features --days-back "${{ inputs.days_back || '1' }}"
+      - name: Check how full the database is
+        if: steps.check.outputs.ready == 'true'
+        run: python -m pipeline.storage
