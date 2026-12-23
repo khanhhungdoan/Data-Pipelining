@@ -95,25 +95,32 @@ delays of the train it predicts. `tests/test_ml.py` checks these rules.
 - **Time-based split:** trained on 16 Nov to 12 Dec 2026 (401,332 arrivals, 7.8% late), tested
   on the later days 13 to 21 Dec (132,734 arrivals, 9.3% late). No random split, because
   neighbouring arrivals are strongly related and a random split would leak the test days into training.
-- **Uncertainty:** 95% intervals from a bootstrap that resamples whole train runs (all stops of
-  one train on one day), because one delay carries on to the next stops of the same train.
+- **Uncertainty:** 95% intervals from a bootstrap (2,000 draws) that resamples whole train runs
+  (all stops of one train on one day), because one delay carries on to the next stops of the same
+  train. With 2,000 draws the interval ends move by about ±0.001 between bootstrap runs, so they are
+  quoted to 3 decimals and no more.
+- **Data used:** arrivals without a weather observation in the 6-hour window are left out, because
+  the API refuses to predict without weather. That was 297 of 534,363 arrivals (0.06%): all 72
+  arrivals at Haparanda (HPA, in Sweden, which has no FMI station mapping) and a few hours of missing
+  FMI data spread over many stations.
 
 **Results on the test days, per train category** (from `models/metrics.json`). Results are split
 by category because the overall score is flattered by the mix: long-distance trains are late
 much more often than commuter trains, and both the model and the baseline get that for free.
 
-| Trains | Test arrivals | Late | ROC AUC model | ROC AUC baseline | Difference (95% interval) | Avg. precision model | Avg. precision baseline |
-|---|---|---|---|---|---|---|---|
-| Commuter | 117,656 | 7.3% | 0.764 | 0.755 | +0.009 (−0.006 to +0.023) | 0.401 | 0.288 |
-| Long-distance | 15,078 | 25.2% | 0.695 | 0.672 | +0.023 (+0.013 to +0.034) | 0.429 | 0.403 |
+| Trains | Test arrivals | Late | Avg. precision model | baseline | difference (95% interval) | ROC AUC model | baseline | difference (95% interval) |
+|---|---|---|---|---|---|---|---|---|
+| Commuter | 117,656 | 7.3% | 0.402 | 0.288 | +0.114 (+0.099 to +0.129) | 0.765 | 0.755 | +0.010 (−0.005 to +0.025) |
+| Long-distance | 15,078 | 25.2% | 0.431 | 0.403 | +0.028 (+0.015 to +0.042) | 0.697 | 0.672 | +0.026 (+0.016 to +0.036) |
 
-ROC AUC measures how well arrivals are ranked from least to most risky (0.5 = random). Average
-precision measures how well the late arrivals are found among the ones flagged as risky.
+Average precision measures how well the arrivals that do end up late are found among the ones the
+model flags as risky (a random guess scores the late rate, e.g. 0.073 for commuter trains). ROC AUC
+measures how well all arrivals are ranked from least to most risky (0.5 = random).
 
 **What this means, honestly:**
-- For **commuter trains** (89% of arrivals) the model ranks arrivals only a little better than the
-  baseline, and the interval includes zero, so that difference isn't reliable. It is clearly better
-  at **picking out the arrivals that do end up late** (average precision 0.40 vs 0.29).
+- For **commuter trains** (89% of arrivals) the model is clearly better at **picking out the
+  arrivals that do end up late** (average precision 0.40 vs 0.29, far outside the noise). Its
+  overall ranking is only a little better and that interval includes zero, so that part isn't reliable.
 - For **long-distance trains** the model is reliably better than the baseline, but both are weak
   (ROC AUC around 0.7): from the timetable alone, a long-distance train's delay is hard to predict.
 - **Weather barely matters in this period, and not in a consistent direction.** Over 3 training
@@ -137,16 +144,36 @@ past the newest loaded weather.
 
 **Data kept for retraining:** raw train stops are deleted after 30 days to stay inside the free
 database. Each ingest run therefore also writes the model's rows (features and label only) to a
-permanent `ml_arrivals` table, about 60 MB per month. Training reads from that table and stops
-with an error if you ask for a start date older than the data it has, instead of quietly training
-on less. A monthly workflow (`retrain-check`) retrains on everything available and fails if the
-new model does not beat the baseline in each category; it does not replace the committed model by itself.
+permanent `ml_arrivals` table. Training reads from that table and stops with an error if you ask
+for a start date older than the data it has, instead of quietly training on less. On the hosted
+database that table starts on **22 November 2026** (it was filled from the 30 days of raw data
+still there), so `--start 2026-11-16`, the committed model's period, only works on a local
+database backfilled further; use `--all-available` on the hosted one.
+
+**Monthly retrain check:** the `retrain-check` workflow retrains on everything in `ml_arrivals` and
+fails if, in any train category, average precision is not clearly better than the baseline (the
+lower end of its interval must be above zero) or ROC AUC is clearly worse (the upper end below
+zero). It decides on intervals, not on the point estimates, so noise alone doesn't make it pass
+or fail. It does not replace the committed model by itself.
+
+**Storage limit:** `ml_arrivals` grows forever, so the free database will eventually fill up, and
+then the hourly load starts failing. Measured on the hosted database on 23 December 2026: 380 MB used
+of Neon's 1 GB free limit (raw train stops 267 MB, which stays level because of the 30-day prune;
+`ml_arrivals` 73 MB, growing about 68 MB a month). At that rate the database is **full around
+September 2027**. Every ingest run prints how full it is (`python -m pipeline.storage`) and shows a
+warning from 80% (around July 2027). Ways to buy time, cheapest first:
+- keep raw train stops for 14 days instead of 30 (`TRAIN_STOPS_RETENTION_DAYS`), which frees about
+  140 MB (Postgres only hands deleted space to other tables after a one-off `VACUUM FULL train_stops`);
+- after 24 months, aggregate old `ml_arrivals` rows or move them to a file.
+Replacing the text columns with small lookup keys was tested and saves only about 12%, because
+most of each row is Postgres's fixed row overhead and the primary-key index, so it wasn't done.
 
 **Use it:**
 
 ```bash
 python -m ml.features --days-back 30                     # fill the ml_arrivals table
-python -m ml.train --start 2026-11-16 --end 2026-12-21   # retrain from the database
+python -m ml.train --all-available --check              # retrain on everything kept, gate as in CI
+python -m ml.train --start 2026-11-16 --end 2026-12-21   # the committed model's period (needs local data from 16 Nov)
 uvicorn api.main:app --reload                            # API docs at http://localhost:8000/docs
 curl -X POST localhost:8000/predict -H 'Content-Type: application/json' -d '{"station": "TPE",
   "scheduled_arrival": "2026-12-22T17:45:00+02:00", "train_category": "Long-distance",
@@ -154,7 +181,8 @@ curl -X POST localhost:8000/predict -H 'Content-Type: application/json' -d '{"st
 ```
 
 The dashboard's **Delay prediction** tab uses the same model file and the same rules.
-The committed model was trained on a local database backfilled with 36 days of data.
+The committed model was trained on a local database backfilled with 36 days of data. Training
+is reproducible: the same data and seed give the same model and the same numbers.
 
 ## Run it locally
 

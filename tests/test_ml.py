@@ -129,8 +129,9 @@ def test_train_end_to_end_beats_constant_and_saves(db_conn, tmp_path):
     overall = m["overall"]
     assert overall["model"]["roc_auc"] > 0.7  # the pattern is learnable despite noise and little data
     assert overall["model"]["roc_auc"] > overall["constant_train_rate"]["roc_auc"]
-    ci = overall["model_vs_baseline"]["ci95"]
-    assert ci[0] <= overall["model_vs_baseline"]["auc_difference"] <= ci[1]
+    for metric in ["roc_auc", "average_precision"]:
+        d = overall["model_vs_baseline"][metric]
+        assert d["ci95"][0] <= d["difference"] <= d["ci95"][1]
     assert "Commuter" in m["by_category"]
     assert bundle["info"]["train_period"][1] < bundle["info"]["test_period"][0]
     save(bundle, tmp_path)
@@ -157,13 +158,46 @@ def test_lookup_weather_uses_the_training_rule(db_conn):
 def test_bootstrap_interval_is_wide_for_few_clusters_and_contains_the_estimate():
     import numpy as np
 
-    from ml.evaluation import bootstrap_auc_difference
+    from ml.evaluation import bootstrap_differences
     rng = np.random.default_rng(1)
     y = rng.integers(0, 2, 400)
     p_model = y * 0.3 + rng.random(400)
     p_base = rng.random(400)
-    many = bootstrap_auc_difference(y, p_model, p_base, clusters=np.arange(400), n_boot=100)
-    few = bootstrap_auc_difference(y, p_model, p_base, clusters=np.arange(400) % 8, n_boot=100)
-    assert many["ci95"][0] <= many["auc_difference"] <= many["ci95"][1]
-    assert many["ci95"][0] > 0  # clearly better with 400 independent rows
-    assert few["ci95"][1] - few["ci95"][0] > many["ci95"][1] - many["ci95"][0]
+    many = bootstrap_differences(y, p_model, p_base, clusters=np.arange(400), n_boot=300)
+    few = bootstrap_differences(y, p_model, p_base, clusters=np.arange(400) % 8, n_boot=300)
+    for metric in ["roc_auc", "average_precision"]:
+        m, f = many[metric], few[metric]
+        assert m["ci95"][0] <= m["difference"] <= m["ci95"][1]
+        assert m["ci95"][0] > 0  # clearly better with 400 independent rows
+        assert f["ci95"][1] - f["ci95"][0] > m["ci95"][1] - m["ci95"][0]
+
+
+def test_fast_bootstrap_metrics_match_sklearn_including_ties_and_repeats():
+    import numpy as np
+    from sklearn.metrics import average_precision_score, roc_auc_score
+
+    from ml.evaluation import _Ranked
+    rng = np.random.default_rng(2)
+    y = (rng.random(5000) < 0.1).astype(int)
+    p = np.round(y * 0.2 + rng.random(5000), 2)  # rounding creates many ties, like the baseline
+    w = rng.integers(0, 3, 5000)                 # row i drawn w[i] times, some not at all
+    idx = np.repeat(np.arange(5000), w)
+    auc, ap = _Ranked(y, p).auc_and_ap(w.astype(float))
+    assert auc == pytest.approx(roc_auc_score(y[idx], p[idx]), abs=1e-12)
+    assert ap == pytest.approx(average_precision_score(y[idx], p[idx]), abs=1e-12)
+
+
+def _info(ap_ci, auc_ci):
+    d = {"model_vs_baseline": {"average_precision": {"difference": sum(ap_ci) / 2, "ci95": ap_ci},
+                               "roc_auc": {"difference": sum(auc_ci) / 2, "ci95": auc_ci}}}
+    return {"metrics": {"by_category": {"Commuter": d}}}
+
+
+def test_retrain_gate_decides_on_intervals_not_point_estimates():
+    from ml.train import beats_baseline
+    # Clearly better average precision, ROC AUC gap within noise: passes.
+    assert beats_baseline(_info([0.10, 0.13], [-0.005, 0.025])) == []
+    # Average precision gap within noise: fails.
+    assert "average precision" in beats_baseline(_info([-0.01, 0.03], [0.01, 0.03]))[0]
+    # ROC AUC clearly worse: fails even with good average precision.
+    assert "ROC AUC clearly worse" in beats_baseline(_info([0.10, 0.13], [-0.03, -0.01]))[0]

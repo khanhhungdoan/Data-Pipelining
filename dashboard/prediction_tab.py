@@ -57,6 +57,10 @@ def services_at(url: str, station: str) -> dict[str, list[str]]:
     return out
 
 
+def _diff(d: dict) -> str:
+    return f"{d['difference']:+.3f} ({d['ci95'][0]:+.3f} to {d['ci95'][1]:+.3f})"
+
+
 def fmt(value, unit: str) -> str:
     return "n/a" if value is None else f"{value} {unit}"
 
@@ -135,18 +139,20 @@ def render(url: str) -> None:
             "Trains": cat,
             "Test arrivals": f"{c['test_arrivals']:,}",
             "Late": f"{c['late_rate']:.1%}",
-            "ROC AUC model": c["model"]["roc_auc"],
-            "ROC AUC baseline": c["baseline_historical_rate"]["roc_auc"],
-            "Difference (95% CI)": f"{d['auc_difference']:+.3f} ({d['ci95'][0]:+.3f} to {d['ci95'][1]:+.3f})",
-            "Avg. precision model": c["model"]["average_precision"],
-            "Avg. precision baseline": c["baseline_historical_rate"]["average_precision"],
+            "Avg. precision model": f"{c['model']['average_precision']:.3f}",
+            "Avg. precision baseline": f"{c['baseline_historical_rate']['average_precision']:.3f}",
+            "Difference (95% interval)": _diff(d["average_precision"]),
+            "ROC AUC model": f"{c['model']['roc_auc']:.3f}",
+            "ROC AUC baseline": f"{c['baseline_historical_rate']['roc_auc']:.3f}",
+            "ROC AUC difference (95% interval)": _diff(d["roc_auc"]),
         })
     st.dataframe(pd.DataFrame(rows), hide_index=True)
     st.caption(
         f"Trained on {info['train_period'][0]} to {info['train_period'][1]} "
         f"({info['train_arrivals']:,} arrivals), tested on the later days {info['test_period'][0]} to "
         f"{info['test_period'][1]}. Baseline = how often arrivals at that station, hour and train category "
-        "were late in training. The model is clearly better at spotting the worst arrivals (average precision). "
-        "For commuter trains its ranking (ROC AUC) is only slightly better and the 95% interval includes zero; "
-        "for long-distance trains it is reliably better. The interval comes from resampling whole train runs."
+        "were late in training. The model is clearly better at spotting the arrivals that end up late "
+        "(average precision). For commuter trains its overall ranking (ROC AUC) is only slightly better and the "
+        "95% interval includes zero; for long-distance trains it is reliably better. Intervals come from "
+        "resampling whole train runs 2,000 times."
     )

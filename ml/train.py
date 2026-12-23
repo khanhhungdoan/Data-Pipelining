@@ -21,7 +21,7 @@ import sklearn
 from sklearn.inspection import permutation_importance
 
 from ml.baseline import HistoricalRateBaseline
-from ml.evaluation import bootstrap_auc_difference, scores
+from ml.evaluation import bootstrap_differences, scores
 from ml.features import CATEGORICAL, FEATURES, LATE_THRESHOLD_MIN, NUMERIC, WEATHER, load_dataset, time_split
 from ml.model import build_model
 from pipeline.db import connect
@@ -35,7 +35,7 @@ def _fit_variant(train_df, test_df, numeric, seed):
     return scores(test_df["late"].to_numpy(), m.predict_proba(test_df[CATEGORICAL + numeric])[:, 1])
 
 
-def evaluate(train_df, test_df, model, baseline, n_boot: int = 200, seed: int = 0) -> dict:
+def evaluate(train_df, test_df, model, baseline, n_boot: int = 2000, seed: int = 0) -> dict:
     y = test_df["late"].to_numpy()
     p_model = model.predict_proba(test_df[FEATURES])[:, 1]
     p_base = baseline.predict_proba(test_df)
@@ -50,7 +50,7 @@ def evaluate(train_df, test_df, model, baseline, n_boot: int = 200, seed: int = 
             "model": scores(y, p_model),
             "baseline_historical_rate": scores(y, p_base),
             "constant_train_rate": scores(y, np.full(len(y), train_df["late"].mean())),
-            "model_vs_baseline": bootstrap_auc_difference(y, p_model, p_base, clusters, n_boot, seed),
+            "model_vs_baseline": bootstrap_differences(y, p_model, p_base, clusters, n_boot, seed),
         },
     }
     for cat in sorted(test_df["train_category"].unique()):
@@ -62,14 +62,14 @@ def evaluate(train_df, test_df, model, baseline, n_boot: int = 200, seed: int = 
             "late_rate": round(float(y[mask].mean()), 4),
             "model": scores(y[mask], p_model[mask]),
             "baseline_historical_rate": scores(y[mask], p_base[mask]),
-            "model_vs_baseline": bootstrap_auc_difference(
+            "model_vs_baseline": bootstrap_differences(
                 y[mask], p_model[mask], p_base[mask], clusters[mask], n_boot, seed),
         }
     return result
 
 
 def train(conn, start: date, end: date, test_fraction: float = 0.25, seed: int = 0,
-          n_boot: int = 200) -> dict:
+          n_boot: int = 2000) -> dict:
     df = load_dataset(conn, start, end).reset_index(drop=True)
     if df.empty:
         raise RuntimeError("No arrivals in that period.")
@@ -113,26 +113,44 @@ def train(conn, start: date, end: date, test_fraction: float = 0.25, seed: int =
 
 
 def beats_baseline(info: dict) -> list[str]:
-    """Reasons the model should NOT replace the current one (empty list = fine)."""
+    """Reasons the retrained model should NOT be trusted (empty list = fine).
+
+    Decided on the bootstrap intervals, not on point estimates: a gap smaller than
+    the noise between training runs would make the monthly check pass or fail at
+    random. Per train category:
+    - average precision (finding the arrivals that do end up late, what the model
+      is for) must be clearly better: the interval's lower end above zero;
+    - ROC AUC must not be clearly worse: the interval's upper end not below zero.
+    """
     problems = []
     for cat, m in info["metrics"]["by_category"].items():
-        if m["model"]["roc_auc"] <= m["baseline_historical_rate"]["roc_auc"]:
-            problems.append(f"{cat}: model AUC {m['model']['roc_auc']} <= baseline "
-                            f"{m['baseline_historical_rate']['roc_auc']}")
+        ap, auc = m["model_vs_baseline"]["average_precision"], m["model_vs_baseline"]["roc_auc"]
+        if ap["ci95"][0] <= 0:
+            problems.append(f"{cat}: average precision not clearly better than the baseline "
+                            f"(difference {ap['difference']:+.3f}, 95% interval {ap['ci95'][0]:+.3f} to {ap['ci95'][1]:+.3f})")
+        if auc["ci95"][1] < 0:
+            problems.append(f"{cat}: ROC AUC clearly worse than the baseline "
+                            f"(difference {auc['difference']:+.3f}, 95% interval {auc['ci95'][0]:+.3f} to {auc['ci95'][1]:+.3f})")
     return problems
+
+
+def _diff(d: dict) -> str:
+    return f"{d['difference']:+.3f} ({d['ci95'][0]:+.3f} to {d['ci95'][1]:+.3f})"
 
 
 def markdown_summary(info: dict) -> str:
     lines = [f"Trained on {info['train_period'][0]} to {info['train_period'][1]}, "
              f"tested on {info['test_period'][0]} to {info['test_period'][1]} "
              f"({info['test_arrivals']:,} arrivals, {info['test_late_rate']:.1%} late).", "",
-             "| Trains | ROC AUC model | ROC AUC baseline | Difference (95% interval) | Avg. precision model | Avg. precision baseline |",
-             "|---|---|---|---|---|---|"]
+             "| Trains | Avg. precision model | baseline | difference (95% interval) "
+             "| ROC AUC model | baseline | difference (95% interval) |",
+             "|---|---|---|---|---|---|---|"]
     for cat, m in info["metrics"]["by_category"].items():
         d = m["model_vs_baseline"]
-        lines.append(f"| {cat} | {m['model']['roc_auc']} | {m['baseline_historical_rate']['roc_auc']} | "
-                     f"{d['auc_difference']:+.3f} ({d['ci95'][0]:+.3f} to {d['ci95'][1]:+.3f}) | "
-                     f"{m['model']['average_precision']} | {m['baseline_historical_rate']['average_precision']} |")
+        lines.append(f"| {cat} | {m['model']['average_precision']:.3f} | "
+                     f"{m['baseline_historical_rate']['average_precision']:.3f} | {_diff(d['average_precision'])} | "
+                     f"{m['model']['roc_auc']:.3f} | {m['baseline_historical_rate']['roc_auc']:.3f} | "
+                     f"{_diff(d['roc_auc'])} |")
     return "\n".join(lines) + "\n"
 
 
@@ -149,7 +167,8 @@ def main() -> None:
     parser.add_argument("--all-available", action="store_true",
                         help="Use every day in ml_arrivals up to yesterday.")
     parser.add_argument("--check", action="store_true",
-                        help="Exit with an error if the model doesn't beat the baseline in every category.")
+                        help="Exit with an error if the model isn't clearly better than the baseline "
+                             "in every category (see beats_baseline).")
     parser.add_argument("--out", type=Path, default=MODELS_DIR)
     args = parser.parse_args()
     with connect() as conn:

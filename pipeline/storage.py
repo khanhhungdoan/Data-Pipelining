@@ -1,7 +1,7 @@
 """Report how much of the hosted database's storage is used.
 
 Raw train_stops and weather are pruned after 30 days, so their size levels off
-(~250 MB). ml_arrivals is kept forever and grows ~60 MB a month, so the free
+(~300 MB). ml_arrivals is kept forever and grows ~68 MB a month, so the free
 database will eventually fill up and the ingest would start failing. This check
 runs at the end of every ingest and warns well before that happens.
 
