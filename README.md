@@ -1,6 +1,6 @@
 # Data-Pipelining
 
-An end-to-end data pipeline with a dashboard. On a schedule, it pulls Finnish open data (train
+An end-to-end data pipeline with a dashboard. Every hour it pulls Finnish open data (train
 punctuality and weather), cleans it, stores it in PostgreSQL and shows it in a Streamlit dashboard.
 On top of it, a model predicts whether a train will arrive 3 or more minutes late, served by a
 FastAPI endpoint and a dashboard tab.
@@ -32,7 +32,9 @@ FMI (weather) ────────┘   (GitHub Actions)       (Neon)       
 | [Digitraffic rail](https://www.digitraffic.fi/en/railway-traffic/) | Scheduled and actual times of every passenger train stop, plus station locations | No |
 | [FMI open data](https://en.ilmatieteenlaitos.fi/open-data) | Hourly temperature, wind and precipitation from weather stations | No |
 
-- A GitHub Actions workflow loads yesterday and today into a hosted PostgreSQL database (Neon).
+- A GitHub Actions workflow loads yesterday and today into a hosted PostgreSQL database (Neon)
+  every hour. GitHub's own scheduler skipped many hours, so an external scheduler (cron-job.org)
+  starts it through the GitHub API, with GitHub's schedule kept as a backup.
   Loads are upserts, so running a load twice never creates duplicates, and every run is logged.
 - Raw train stops and weather are deleted after 30 days to fit in the free database. Daily
   punctuality per station and the model's training rows are kept permanently.

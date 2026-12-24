@@ -2,6 +2,9 @@ name: ingest
 
 # Loads yesterday's and today's train and weather data into the hosted database every hour.
 # Needs the DATABASE_URL repository secret (Settings > Secrets and variables > Actions).
+# Started every hour at :17 by cron-job.org through workflow_dispatch, because GitHub's own
+# schedule below skipped many hours in December 2026; the schedule stays as a backup.
+# See docs/setup.md > Deploy.
 on:
   schedule:
     - cron: "17 * * * *"   # every hour at :17 (UTC); off the hour to avoid GitHub's busiest minute
