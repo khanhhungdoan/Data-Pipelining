@@ -55,7 +55,7 @@ def main() -> None:
             f.write("\n\n".join(lines[:2]) + "\n")
     if r["used_share"] >= WARN_SHARE:
         # Shows as a yellow warning on the workflow run, without failing the load.
-        print(f"::warning::Database is {r['used_share']:.0%} full. See README > Storage limit.")
+        print(f"::warning::Database is {r['used_share']:.0%} full. See docs/model.md > Storage limit.")
 
 
 if __name__ == "__main__":

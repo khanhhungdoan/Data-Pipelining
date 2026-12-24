@@ -69,7 +69,7 @@ st.caption(
 
 url = database_url()
 if not url:
-    st.error("DATABASE_URL is not set. See the README for setup.")
+    st.error("DATABASE_URL is not set. See docs/setup.md for setup.")
     st.stop()
 
 # The free hosted database sleeps when idle; the first visit can take a few seconds.
