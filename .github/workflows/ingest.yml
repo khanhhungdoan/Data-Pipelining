@@ -27,7 +27,7 @@ jobs:
         id: check
         run: |
           if [ -z "$DATABASE_URL" ]; then
-            echo "::warning::DATABASE_URL secret is not set, so nothing was loaded. See README > Deploy."
+            echo "::warning::DATABASE_URL secret is not set, so nothing was loaded. See docs/setup.md > Deploy."
             echo "ready=false" >> "$GITHUB_OUTPUT"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
