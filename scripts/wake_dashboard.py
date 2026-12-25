@@ -21,6 +21,8 @@ from playwright.sync_api import sync_playwright
 
 URL = "https://finnish-train-punctuality.streamlit.app/"
 READY_TEXT = "Pipeline health"  # last section of the page: rendered means loaded
+PREDICTION_TAB = "Delay prediction"
+PREDICTION_READY_TEXT = "Intervals come from"  # caption under its last table
 WAKE_BUTTON = re.compile(r"get this app back up", re.I)
 TIMEOUT_S = 240  # waking a sleeping app can take a few minutes
 
@@ -34,6 +36,31 @@ def all_text(page) -> str:
         except Exception:
             pass
     return "\n".join(texts)
+
+
+def check_prediction_tab(page) -> int:
+    """Open the second tab too. Its text is hidden until clicked, so an error there
+    (like a KeyError in its results table on 25 Dec 2026) was invisible to this check."""
+    for frame in page.frames:
+        tab = frame.get_by_role("tab", name=PREDICTION_TAB)
+        if tab.count():
+            tab.first.click()
+            break
+    else:
+        print("Could not find the prediction tab")
+        return 1
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        text = all_text(page)
+        if "Traceback" in text or "This app has encountered an error" in text:
+            print("Prediction tab shows an error:\n" + text[-2000:])
+            return 1
+        if PREDICTION_READY_TEXT in text:
+            print("Prediction tab is up")
+            return 0
+        time.sleep(3)
+    print("Prediction tab did not finish loading within 60 s")
+    return 1
 
 
 def main(url: str) -> int:
@@ -58,8 +85,8 @@ def main(url: str) -> int:
                 print("Dashboard loaded but shows an error:\n" + text[:2000])
                 return 1
             if READY_TEXT in text:
-                print("Dashboard is up" + (" (after waking it)" if woke else ""))
-                return 0
+                print("Punctuality tab is up" + (" (after waking it)" if woke else ""))
+                return check_prediction_tab(page)
             time.sleep(5)
 
         print(f"Dashboard did not finish loading within {TIMEOUT_S} s")

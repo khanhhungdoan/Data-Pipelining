@@ -86,3 +86,27 @@ def test_dashboard_shows_message_when_db_is_empty(db_conn, monkeypatch):
     at = AppTest.from_file(APP, default_timeout=30).run()
     assert not at.exception
     assert "No data yet" in at.info[0].value
+
+
+def test_prediction_tab_reloads_the_model_when_the_file_changes(tmp_path, monkeypatch):
+    """Streamlit Cloud pulls new code without restarting, so a cached model must be
+    keyed on the file. Before this fix the live tab kept old metrics after a retrain
+    and crashed with a KeyError on 25 Dec 2026."""
+    import os
+
+    import joblib
+
+    from dashboard import prediction_tab
+    from ml.predict import MODEL_PATH
+
+    model_file = tmp_path / "delay_model.joblib"
+    original = joblib.load(MODEL_PATH)
+    joblib.dump(original, model_file)
+    monkeypatch.setattr(prediction_tab, "MODEL_PATH", model_file)
+    assert prediction_tab.bundle()["info"]["trained_at"] == original["info"]["trained_at"]
+
+    original["info"]["trained_at"] = "retrained"
+    joblib.dump(original, model_file)
+    os.utime(model_file, ns=(1, 1))  # make sure the modification time changes
+    assert prediction_tab.bundle()["info"]["trained_at"] == "retrained"
+    st.cache_resource.clear()

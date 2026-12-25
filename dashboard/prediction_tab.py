@@ -3,12 +3,13 @@
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+import joblib
 import pandas as pd
 import psycopg
 import streamlit as st
 
 from ml.features import WEATHER_MAX_AGE_HOURS
-from ml.predict import build_row, known_categories, load_bundle, lookup_weather, predict, weather_hour
+from ml.predict import MODEL_PATH, build_row, known_categories, lookup_weather, predict, weather_hour
 
 FINLAND = ZoneInfo("Europe/Helsinki")
 TRAIN_TYPES = {  # as seen in the data
@@ -17,9 +18,17 @@ TRAIN_TYPES = {  # as seen in the data
 }
 
 
-@st.cache_resource
 def bundle():
-    return load_bundle()
+    # Keyed on the model file's size and modification time. Streamlit Cloud pulls new
+    # code without restarting the process, so a plain cached load kept serving the
+    # old model and metrics after a retrain (and the old metrics lacked new keys).
+    stat = MODEL_PATH.stat()
+    return _load_model(stat.st_mtime_ns, stat.st_size)
+
+
+@st.cache_resource(max_entries=1)
+def _load_model(mtime_ns: int, size: int):
+    return joblib.load(MODEL_PATH)
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
