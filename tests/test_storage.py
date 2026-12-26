@@ -81,3 +81,11 @@ def test_main_writes_a_short_summary_for_the_github_run_page(monkeypatch, tmp_pa
     assert "Database: 512 MB of 1024 MB (50%)." in text
     assert "roughly 10.0 months until the limit" in text
     assert "ml_arrivals: 400.0 MB" not in text  # the per-table list only goes to the log
+
+
+def test_main_says_over_the_limit_instead_of_negative_months(monkeypatch, capsys, clean_env):
+    _run_main(monkeypatch, 1.05, months_left=-1.2)
+    out = capsys.readouterr().out
+    assert "already over the limit" in out
+    assert "-1.2 months" not in out
+    assert "::warning::Database is 105% full" in out
