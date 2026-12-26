@@ -46,8 +46,12 @@ def main() -> None:
         r = check(conn, limit_mb)
     lines = [f"Database: {r['total_mb']} MB of {limit_mb:.0f} MB ({r['used_share']:.0%})."]
     if r["months_left"] is not None:
-        lines.append(f"ml_arrivals grows about {r['ml_arrivals_mb_per_month']} MB a month: "
-                     f"roughly {r['months_left']} months until the limit.")
+        if r["months_left"] > 0:
+            lines.append(f"ml_arrivals grows about {r['ml_arrivals_mb_per_month']} MB a month: "
+                         f"roughly {r['months_left']} months until the limit.")
+        else:  # a negative "months left" would read oddly
+            lines.append(f"ml_arrivals grows about {r['ml_arrivals_mb_per_month']} MB a month, "
+                         "and the database is already over the limit.")
     lines += [f"  {name}: {mb} MB" for name, mb in r["tables"]]
     print("\n".join(lines))
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
