@@ -35,6 +35,13 @@ python -m ml.features --days-back 7                               # refresh the 
 python -m pipeline.storage                                        # how full the database is
 ```
 
+Try the dlt version of the train loader (experiment, see the README):
+
+```bash
+python -m pipeline.dlt_trains --start 2026-12-20              # into dlt_trains.duckdb
+python -m pipeline.dlt_trains --start 2026-12-20 --postgres   # into DATABASE_URL, schema dlt_trains
+```
+
 ## Deploy (hosted database, scheduled loads, public dashboard)
 
 These steps need your own accounts, so they are done by hand once:

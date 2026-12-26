@@ -94,6 +94,30 @@ More details (the exact leakage rules, the API, retraining and the storage limit
    model does clearly win is average precision, which is closer to what it is for: finding the
    arrivals that will actually be late.
 
+## Experiment: the same loader with dlt
+
+To see what a data loading library would change, I rebuilt the train loader with
+[dlt](https://dlthub.com) in `pipeline/dlt_trains.py`, next to the original one. It loads the same
+API into DuckDB or PostgreSQL. For 20 December 2026 both versions give exactly the same result:
+26,630 stops, 13,153 measured arrivals, 95.0% on time. Running it twice for the same day does not
+double any rows (`tests/test_dlt_trains.py`).
+
+| | My loader | dlt version |
+|---|---|---|
+| Lines of code | 177 lines plus 38 lines of SQL for the table | 81 lines (it reuses my fetch function) |
+| Table creation | I write the SQL migration | dlt creates the tables, plus a child table for the nested stops |
+| No duplicates on rerun | My own `ON CONFLICT` upsert | `write_disposition="merge"` with a primary key |
+| Only new days | Always loads yesterday and today | Incremental loading remembers the last loaded day |
+| New field in the API | Ignored until I change the code and the table | A new column appears by itself |
+| Data cleaning | Done in Python before loading | Raw data is loaded; the delay rules become SQL on top |
+
+**What was easier with dlt:** no SQL for tables or upserts, the nested stop rows are handled for
+me, and a new API field does not break anything. **What was harder:** I had to learn how dlt
+names columns, guesses types and keeps state between runs, and connecting to my local Postgres
+failed until I added a password. The main loader also refreshes daily totals, deletes old rows
+and logs every run, which the dlt version does not do yet, so it stays the one in production.
+Every problem I hit is in [docs/dlt-friction-log.md](docs/dlt-friction-log.md).
+
 ## Known limits
 
 - **Storage:** the model's training rows are kept forever and grow about 68 MB a month, so the free
