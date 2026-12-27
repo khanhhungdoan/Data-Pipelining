@@ -201,3 +201,40 @@ def test_retrain_gate_decides_on_intervals_not_point_estimates():
     assert "average precision" in beats_baseline(_info([-0.01, 0.03], [0.01, 0.03]))[0]
     # ROC AUC clearly worse: fails even with good average precision.
     assert "ROC AUC clearly worse" in beats_baseline(_info([0.10, 0.13], [-0.03, -0.01]))[0]
+
+
+def test_retrain_gate_fails_when_a_category_could_not_be_evaluated():
+    from ml.train import beats_baseline
+    info = _info([0.10, 0.13], [0.01, 0.03])
+    info["metrics"]["skipped_categories"] = ["Long-distance"]
+    assert "Long-distance: could not be evaluated" in beats_baseline(info)[0]
+    assert beats_baseline({"metrics": {"by_category": {}}}) == ["No train category could be evaluated"]
+
+
+def test_evaluate_lists_a_category_whose_test_arrivals_are_all_on_time():
+    from ml.train import evaluate
+
+    import numpy as np
+
+    class FakeModel:  # any scores will do; only the category handling is tested
+        def predict_proba(self, df):
+            p = np.linspace(0.1, 0.9, len(df))
+            return np.c_[1 - p, p]
+
+    class FakeBaseline:
+        def predict_proba(self, df):
+            return np.full(len(df), 0.5)
+
+    train_df = pd.DataFrame({"train_category": ["Commuter", "Long-distance"] * 4, "late": [0, 1] * 4})
+    test_df = pd.DataFrame({
+        "train_category": ["Commuter"] * 4 + ["Long-distance"] * 4,
+        "late": [0, 1, 0, 1, 0, 0, 0, 0],  # no long-distance arrival late
+        "departure_date": ["2026-12-20"] * 8, "train_number": range(8),
+    })
+    for c in features.FEATURES:
+        if c not in test_df:
+            test_df[c] = 0
+    model, baseline = FakeModel(), FakeBaseline()
+    m = evaluate(train_df, test_df, model, baseline, n_boot=20)
+    assert m["skipped_categories"] == ["Long-distance"]
+    assert list(m["by_category"]) == ["Commuter"]

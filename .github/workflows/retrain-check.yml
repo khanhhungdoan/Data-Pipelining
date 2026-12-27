@@ -8,6 +8,10 @@ on:
     - cron: "23 5 2 * *"   # 05:23 UTC on the 2nd of each month
   workflow_dispatch:
 
+# The job only reads the code; secrets are passed explicitly.
+permissions:
+  contents: read
+
 jobs:
   retrain:
     runs-on: ubuntu-latest
@@ -21,8 +25,8 @@ jobs:
             echo "::error::DATABASE_URL secret is not set."
             exit 1
           fi
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
