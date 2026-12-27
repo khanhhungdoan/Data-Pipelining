@@ -10,13 +10,17 @@ on:
     - cron: "41 */4 * * *"
   workflow_dispatch:
 
+# The job only reads the code; secrets are passed explicitly.
+permissions:
+  contents: read
+
 jobs:
   visit:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install playwright==1.66.1

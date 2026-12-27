@@ -53,9 +53,13 @@ def evaluate(train_df, test_df, model, baseline, n_boot: int = 2000, seed: int =
             "model_vs_baseline": bootstrap_differences(y, p_model, p_base, clusters, n_boot, seed),
         },
     }
+    # Categories that cannot be scored (absent from the test days, or every test
+    # arrival late / every one on time) are listed, so the gate can refuse them.
+    result["skipped_categories"] = sorted(set(train_df["train_category"]) - set(test_df["train_category"]))
     for cat in sorted(test_df["train_category"].unique()):
         mask = (test_df["train_category"] == cat).to_numpy()
         if y[mask].min() == y[mask].max():
+            result["skipped_categories"].append(cat)
             continue
         result["by_category"][cat] = {
             "test_arrivals": int(mask.sum()),
@@ -122,7 +126,10 @@ def beats_baseline(info: dict) -> list[str]:
       is for) must be clearly better: the interval's lower end above zero;
     - ROC AUC must not be clearly worse: the interval's upper end not below zero.
     """
-    problems = []
+    problems = [f"{cat}: could not be evaluated (no test arrivals, or all of them late or all on time)"
+                for cat in info["metrics"].get("skipped_categories", [])]
+    if not info["metrics"]["by_category"]:
+        problems.append("No train category could be evaluated")
     for cat, m in info["metrics"]["by_category"].items():
         ap, auc = m["model_vs_baseline"]["average_precision"], m["model_vs_baseline"]["roc_auc"]
         if ap["ci95"][0] <= 0:

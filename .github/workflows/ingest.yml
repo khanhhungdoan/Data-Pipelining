@@ -19,6 +19,10 @@ concurrency:
   group: ingest
   cancel-in-progress: false
 
+# The job only reads the code; secrets are passed explicitly.
+permissions:
+  contents: read
+
 jobs:
   ingest:
     runs-on: ubuntu-latest
@@ -35,9 +39,9 @@ jobs:
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         if: steps.check.outputs.ready == 'true'
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         if: steps.check.outputs.ready == 'true'
         with:
           python-version: "3.12"

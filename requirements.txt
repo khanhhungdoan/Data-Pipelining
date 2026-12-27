@@ -1,11 +1,11 @@
-psycopg[binary]==3.3.10
+psycopg[binary]==3.3.11
 psycopg-pool==3.3.4
-python-dotenv==1.2.4
+python-dotenv==1.2.5
 requests==2.34.2
 pandas==3.1.2
 altair==6.4.0
-streamlit==1.68.0
+streamlit==1.69.0
 scikit-learn==1.10.0
 joblib==1.6.0
-fastapi==0.168.4
+fastapi==0.169.1
 uvicorn==0.58.0
