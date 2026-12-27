@@ -4,7 +4,9 @@ How to run the project on your own machine and how to deploy it with your own ac
 
 ## Run it locally
 
-Requires Docker and Python 3.11+.
+Requires Docker and Python 3.12, 3.13 or 3.14. The pinned scikit-learn, NumPy and SciPy versions
+do not support 3.11 or older, and dlt does not support 3.15 yet, so `pip install` fails there with
+"No matching distribution found". CI and the Docker image use 3.12.
 
 ```bash
 cp .env.example .env              # local settings (never commit .env)
