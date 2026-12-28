@@ -17,8 +17,6 @@ import re
 import sys
 import time
 
-from playwright.sync_api import sync_playwright
-
 URL = "https://finnish-train-punctuality.streamlit.app/"
 READY_TEXT = "Pipeline health"  # last section of the page: rendered means loaded
 PREDICTION_TAB = "Delay prediction"
@@ -63,34 +61,41 @@ def check_prediction_tab(page) -> int:
     return 1
 
 
+def wait_for_dashboard(page) -> int:
+    """Wake the app if needed, wait for the first tab, then check the second. 0 means healthy."""
+    woke = False
+    deadline = time.monotonic() + TIMEOUT_S
+    while time.monotonic() < deadline:
+        if not woke:
+            for frame in page.frames:
+                button = frame.get_by_role("button", name=WAKE_BUTTON)
+                if button.count():
+                    print("App was asleep, clicking the wake-up button")
+                    button.first.click()
+                    woke = True
+                    break
+        text = all_text(page)
+        if "Traceback" in text or "This app has encountered an error" in text:
+            print("Dashboard loaded but shows an error:\n" + text[:2000])
+            return 1
+        if READY_TEXT in text:
+            print("Punctuality tab is up" + (" (after waking it)" if woke else ""))
+            return check_prediction_tab(page)
+        time.sleep(5)
+
+    print(f"Dashboard did not finish loading within {TIMEOUT_S} s")
+    return 1
+
+
 def main(url: str) -> int:
+    # Imported here, not at the top, so the checks above can be tested without Playwright.
+    from playwright.sync_api import sync_playwright
+
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH") or None)
         page = browser.new_page()
         page.goto(url, wait_until="domcontentloaded", timeout=60_000)
-
-        woke = False
-        deadline = time.monotonic() + TIMEOUT_S
-        while time.monotonic() < deadline:
-            if not woke:
-                for frame in page.frames:
-                    button = frame.get_by_role("button", name=WAKE_BUTTON)
-                    if button.count():
-                        print("App was asleep, clicking the wake-up button")
-                        button.first.click()
-                        woke = True
-                        break
-            text = all_text(page)
-            if "Traceback" in text or "This app has encountered an error" in text:
-                print("Dashboard loaded but shows an error:\n" + text[:2000])
-                return 1
-            if READY_TEXT in text:
-                print("Punctuality tab is up" + (" (after waking it)" if woke else ""))
-                return check_prediction_tab(page)
-            time.sleep(5)
-
-        print(f"Dashboard did not finish loading within {TIMEOUT_S} s")
-        return 1
+        return wait_for_dashboard(page)
 
 
 if __name__ == "__main__":
