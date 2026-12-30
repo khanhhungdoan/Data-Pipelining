@@ -23,7 +23,7 @@ def known_categories(bundle: dict) -> dict[str, list[str]]:
     """Category values the model saw in training, e.g. which train types exist."""
     enc = bundle["model"].named_steps["encode"].named_transformers_["cat"]
     names = enc.feature_names_in_
-    return {n: [str(c) for c in cats if c is not None and c == c] for n, cats in zip(names, enc.categories_)}
+    return {n: [str(c) for c in cats if pd.notna(c)] for n, cats in zip(names, enc.categories_)}
 
 
 def weather_hour(scheduled_arrival: datetime) -> datetime:

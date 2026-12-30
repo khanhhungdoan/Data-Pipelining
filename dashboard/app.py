@@ -42,7 +42,7 @@ def database_url() -> str | None:
         return url
     try:
         return st.secrets["DATABASE_URL"]
-    except Exception:
+    except (FileNotFoundError, KeyError):  # no secrets file, or no DATABASE_URL in it
         return None
 
 
