@@ -31,8 +31,12 @@ def all_text(page) -> str:
     for frame in page.frames:
         try:
             texts.append(frame.inner_text("body", timeout=2000))
-        except Exception:
-            pass
+        except Exception as e:
+            # Frames come and go while Streamlit loads (detached, still navigating, timed
+            # out), and Playwright reports these with several error types. Skip the frame,
+            # but say so, so a real problem still shows up in the workflow log.
+            print(f"Skipped a frame ({type(e).__name__}): {str(e).splitlines()[0][:120] if str(e) else ''}",
+                  file=sys.stderr)
     return "\n".join(texts)
 
 

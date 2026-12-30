@@ -7,5 +7,5 @@ altair==6.4.0
 streamlit==1.69.0
 scikit-learn==1.10.0
 joblib==1.6.0
-fastapi==0.169.1
+fastapi==0.170.6
 uvicorn==0.58.0
