@@ -9,7 +9,7 @@ import pytest
 from ml import features
 from ml.baseline import HistoricalRateBaseline
 from ml.predict import build_row, lookup_weather, predict, weather_hour
-from ml.train import save, train
+from ml.train import markdown_summary, save, train
 from pipeline.db import migrate
 
 
@@ -134,6 +134,8 @@ def test_train_end_to_end_beats_constant_and_saves(db_conn, tmp_path):
         assert d["ci95"][0] <= d["difference"] <= d["ci95"][1]
     assert "Commuter" in m["by_category"]
     assert bundle["info"]["train_period"][1] < bundle["info"]["test_period"][0]
+    # The monthly workflow's job summary works on real train() output, not only on test fakes.
+    assert "| Commuter |" in markdown_summary(bundle["info"])
     save(bundle, tmp_path)
     assert (tmp_path / "delay_model.joblib").exists() and (tmp_path / "metrics.json").exists()
 
