@@ -62,3 +62,53 @@ def test_old_weather_is_pruned(db_conn):
     fw.run(db_conn, [], fetch=lambda d: XML, fetch_stations=lambda: STATIONS,
            retention_days=30, today=date(2027, 2, 1))
     assert db_conn.execute("SELECT count(*) FROM weather_observations").fetchone()[0] == 0
+
+
+def test_nearest_without_candidates_raises():
+    with pytest.raises(ValueError):
+        nearest(60.17, 24.94, [])
+
+
+# refresh_station_mapping() decides which weather station's data every train stop is joined to,
+# so a wrong link quietly feeds the wrong weather into the dashboard and the delay model.
+
+
+def _weather_row(station_id, obs_time, temperature_c):
+    lat, lon = (float(x) for x in station_id.split(","))
+    return {"station_id": station_id, "lat": lat, "lon": lon, "obs_time": obs_time,
+            "temperature_c": temperature_c, "wind_speed_ms": None, "precip_mm": None}
+
+
+def test_station_mapping_skips_stations_outside_finland(db_conn):
+    migrate(db_conn)
+    fw.upsert_weather(db_conn, fw.parse_weather(XML))
+    # Made-up station for the test: only the countryCode matters.
+    abroad = {"countryCode": "XX", "latitude": 60.6, "longitude": 28.7, "passengerTraffic": True,
+              "stationName": "Abroad", "stationShortCode": "ABR"}
+    n = fw.refresh_station_mapping(db_conn, STATIONS + [abroad])
+    stored = {r[0] for r in db_conn.execute("SELECT station FROM train_stations").fetchall()}
+    assert n == 6
+    assert stored == {"HKI", "PSL", "SPL", "KE", "JP", "TPE"}
+
+
+def test_station_mapping_ignores_weather_stations_that_stopped_reporting(db_conn):
+    migrate(db_conn)
+    newest = datetime(2026, 12, 21, 12, tzinfo=timezone.utc)
+    at_helsinki = "60.17136,24.94144"      # same place as HKI, last temperature 20 days ago
+    near_helsinki = "60.19869,24.93352"    # next to PSL, reports recently but never a temperature
+    fw.upsert_weather(db_conn, [
+        _weather_row(at_helsinki, datetime(2026, 12, 1, 12, tzinfo=timezone.utc), -4.0),
+        _weather_row(near_helsinki, newest, None),
+        _weather_row(PORVOO, newest, 3.1),
+    ])
+    fw.refresh_station_mapping(db_conn, STATIONS)
+    mapping = dict(db_conn.execute("SELECT station, weather_station_id FROM train_stations").fetchall())
+    # Porvoo is about 35 km from Helsinki, but it is the only station with a recent temperature.
+    assert mapping["HKI"] == PORVOO
+    assert set(mapping.values()) == {PORVOO}
+
+
+def test_station_mapping_without_weather_data_stores_nothing(db_conn):
+    migrate(db_conn)
+    assert fw.refresh_station_mapping(db_conn, STATIONS) == 0
+    assert db_conn.execute("SELECT count(*) FROM train_stations").fetchone()[0] == 0
